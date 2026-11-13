@@ -378,6 +378,12 @@ BOOL CCompositionProcessorEngine::MoveCaret(int offset)
     return TRUE;
 }
 
+void CCompositionProcessorEngine::MoveCaretToEdge(bool toEnd)
+{
+    // 临时 R（日语）模式已删除，串首就是下标 0。
+    _caretPosition = toEnd ? static_cast<DWORD_PTR>(_keystrokeBuffer.GetLength()) : 0;
+}
+
 void CCompositionProcessorEngine::SetRenderedPreedit(std::wstring preedit, size_t prefixLength,
                                                      std::vector<size_t> caretMap)
 {

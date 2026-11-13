@@ -100,6 +100,12 @@ enum KEYSTROKE_FUNCTION
     // appended a literal '-' to the raw spelling. The payload is the ordinary
     // creating-word frame. Append-only, like every function above.
     FUNCTION_APPLY_COMPOSITION_RESTORE,
+
+    // Home / End inside a composition: move the caret to the start / end of the raw spelling. Like plain Left /
+    // Right, TSF moves its own caret and the Server mirrors the move on the same key. Append-only, like every
+    // function above.
+    FUNCTION_MOVE_HOME,
+    FUNCTION_MOVE_END
 };
 
 //---------------------------------------------------------------------
