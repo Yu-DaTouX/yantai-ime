@@ -1708,8 +1708,8 @@ TEST_CASE(ExactEnglishHidesGuessedSentencesAndLeavesOtherCandidatesInPlace)
     auto control = items;
     control.erase(control.begin() + 1); // 同一份列表去掉整句，作为英文与普通词位置的对照。
     const auto placement = ExactEnglishPlacement("markdown", 6);
-    FanyImeIpc::NormalizeMixedCandidateOrder(control, 1, placement);
-    FanyImeIpc::NormalizeMixedCandidateOrder(items, 1, placement);
+    FanyImeIpc::NormalizeMixedCandidateOrder(control, placement);
+    FanyImeIpc::NormalizeMixedCandidateOrder(items, placement);
 
     REQUIRE_EQ(CountGuessedSentences(items), size_t{0});
     RequireWords(items, WordsOf(control));
@@ -1727,7 +1727,7 @@ TEST_CASE(CompletePinyinKeepsGuessedSentencesOnExactEnglish)
     placement.hide_guessed_sentences = false;
 
     auto items = BananaItems();
-    FanyImeIpc::NormalizeMixedCandidateOrder(items, 1, placement);
+    FanyImeIpc::NormalizeMixedCandidateOrder(items, placement);
     REQUIRE_EQ(CountGuessedSentences(items), size_t{1});
     REQUIRE(ContainsWord(items, "爸拿拿"));
     REQUIRE(ContainsWord(items, "banana"));
@@ -1752,7 +1752,7 @@ TEST_CASE(EnglishPrefixCompletionDoesNotHideGuessedSentences)
     {
         auto items = MarkdownItems();
         items[0] = ExactEnglish(word);
-        FanyImeIpc::NormalizeMixedCandidateOrder(items, 1, ExactEnglishPlacement(input, 6));
+        FanyImeIpc::NormalizeMixedCandidateOrder(items, ExactEnglishPlacement(input, 6));
         REQUIRE_EQ(CountGuessedSentences(items), size_t{1});
         REQUIRE(ContainsWord(items, "骂人看到欧文你"));
     }
@@ -1763,12 +1763,12 @@ TEST_CASE(GuessedSentencesRemainWithoutAnExactEnglishCandidate)
     // 没有英文候选时，input 再像精确命中也不删。
     auto items = MarkdownItems();
     items.erase(items.begin());
-    FanyImeIpc::NormalizeMixedCandidateOrder(items, 1, ExactEnglishPlacement("markdown", 6));
+    FanyImeIpc::NormalizeMixedCandidateOrder(items, ExactEnglishPlacement("markdown", 6));
     REQUIRE_EQ(CountGuessedSentences(items), size_t{1});
 
     // 英文还没异步回来（input 为空）时同样不动列表。
     items = MarkdownItems();
-    FanyImeIpc::NormalizeMixedCandidateOrder(items, 1, PageOf(6));
+    FanyImeIpc::NormalizeMixedCandidateOrder(items, PageOf(6));
     REQUIRE_EQ(CountGuessedSentences(items), size_t{1});
 }
 
@@ -1777,7 +1777,7 @@ TEST_CASE(ExactEnglishKeepsFixedSentencesAndOtherGeneratedCandidates)
     auto items = MarkdownItems();
     items[1].fixed_position = 3; // 用户显式固定了位置的整句保留。
     items.emplace_back("ma'r'k'do'w'n", "简拼展开", 1, CandidateSource::Generated);
-    FanyImeIpc::NormalizeMixedCandidateOrder(items, 1, ExactEnglishPlacement("markdown", 6));
+    FanyImeIpc::NormalizeMixedCandidateOrder(items, ExactEnglishPlacement("markdown", 6));
     REQUIRE_EQ(CountGuessedSentences(items), size_t{1});
     REQUIRE(ContainsWord(items, "骂人看到欧文你"));
     REQUIRE(ContainsWord(items, "简拼展开"));
@@ -1788,7 +1788,7 @@ TEST_CASE(ExactEnglishHidesGuessedSentencesAtEveryPageSizeAndWithAFixedEnglish)
     for (size_t page_size : {size_t{1}, size_t{2}, size_t{0}})
     {
         auto items = MarkdownItems();
-        FanyImeIpc::NormalizeMixedCandidateOrder(items, 1, ExactEnglishPlacement("markdown", page_size));
+        FanyImeIpc::NormalizeMixedCandidateOrder(items, ExactEnglishPlacement("markdown", page_size));
         REQUIRE_EQ(CountGuessedSentences(items), size_t{0});
         REQUIRE_EQ(items.size(), size_t{4});
         REQUIRE(ContainsWord(items, "markdown"));
@@ -1797,11 +1797,11 @@ TEST_CASE(ExactEnglishHidesGuessedSentencesAtEveryPageSizeAndWithAFixedEnglish)
     // 用户固定了位置的英文也是精确命中。
     auto items = MarkdownItems();
     items[0].fixed_position = 2;
-    FanyImeIpc::NormalizeMixedCandidateOrder(items, 1, ExactEnglishPlacement("markdown", 6));
+    FanyImeIpc::NormalizeMixedCandidateOrder(items, ExactEnglishPlacement("markdown", 6));
     REQUIRE_EQ(CountGuessedSentences(items), size_t{0});
 
     std::vector<WordItem> empty;
-    FanyImeIpc::NormalizeMixedCandidateOrder(empty, 1, ExactEnglishPlacement("markdown", 6));
+    FanyImeIpc::NormalizeMixedCandidateOrder(empty, ExactEnglishPlacement("markdown", 6));
     REQUIRE(empty.empty());
 }
 
@@ -1809,9 +1809,9 @@ TEST_CASE(HiddenGuessedSentencesStayHiddenThroughRenormalizationAndCandidateExpa
 {
     auto items = MarkdownItems();
     const auto placement = ExactEnglishPlacement("markdown", 6);
-    FanyImeIpc::NormalizeMixedCandidateOrder(items, 1, placement);
+    FanyImeIpc::NormalizeMixedCandidateOrder(items, placement);
     const auto once = items;
-    FanyImeIpc::NormalizeMixedCandidateOrder(items, 1, placement);
+    FanyImeIpc::NormalizeMixedCandidateOrder(items, placement);
     RequireWords(items, WordsOf(once));
 
     // 选词中翻页/候选扩展只追加不重排，引擎重建出来的整句同样不追加。
