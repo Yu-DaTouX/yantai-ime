@@ -1,6 +1,20 @@
 #include "window/candidate_view_model.h"
 #include "tests/includes/test_framework.h"
 
+TEST_CASE(fuzzy_pinyin_hint_uses_canonical_quanpin_instead_of_the_typed_code)
+{
+    WordItem quanpin("qin'dian", "亲电", 100, CandidateSource::Database, "qing'dian");
+    CandidateViewItem quanpin_view;
+    quanpin_view.text = quanpin.word;
+    REQUIRE_EQ(FuzzyPinyinDisplayReading(quanpin), std::string("qing'dian"));
+    REQUIRE(ApplyFuzzyPinyinHint(quanpin_view, true, {"qin", "dian"}, {"qing", "dian"}));
+    REQUIRE_EQ(quanpin_view.text, std::string("亲(qing)电"));
+
+    // 缺规范字段的旧数据才回退到匹配码。
+    WordItem legacy("qin'dian", "亲电", 100, CandidateSource::Database);
+    REQUIRE_EQ(FuzzyPinyinDisplayReading(legacy), std::string("qin'dian"));
+}
+
 TEST_CASE(fuzzy_pinyin_hint_marks_only_the_characters_with_changed_readings)
 {
     CandidateViewItem item;
