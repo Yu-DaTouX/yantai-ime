@@ -3,9 +3,12 @@
 #include "window/sticker_panel_presenter.h"
 
 #include "config/ime_config.h"
+#include "defines/defines.h"
 #include "defines/globals.h"
 #include "ipc/ipc.h"
 #include "ipc/sticker_panel_key_policy.h"
+#include "utils/window_utils.h"
+#include "window/candidate_menu_placement.h"
 #include "window/candidate_skin_palette.h"
 #include "window/sticker_panel_placement.h"
 
@@ -18,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <windowsx.h>
@@ -30,6 +34,8 @@ constexpr float kHeaderGapDip = 6.0f;
 constexpr float kCellGapDip = 6.0f;
 constexpr float kHeaderFontSize = 13.0f;
 constexpr float kNumberFontSize = 12.0f;
+// 右键菜单宽度：九字菜单项「这个词别再出这张」能放下，不被省略。
+constexpr float kContextMenuWidthDip = 156.0f;
 
 const wchar_t *const kTabNames[] = {L"匹配", L"最近", L"收藏", L"全部"};
 
@@ -63,6 +69,16 @@ struct StickerPanelPresenter::Impl
     D2D1_COLOR_F border = D2D1::ColorF(0xDDDDDD);
     D2D1_COLOR_F text = D2D1::ColorF(0x222222);
     D2D1_COLOR_F highlight = D2D1::ColorF(0x000000, 0.08f);
+    // 缩略图右键菜单。与候选窗右键菜单同一套 msimeui 控件与定位规划：菜单是场景里的 popup，
+    // 宿主窗口临时向菜单方向长大，卡片用根偏移留在原地。
+    std::shared_ptr<msimeui::Popup> contextMenu;
+    bool contextMenuOpen = false;
+    // 为弹菜单长大之前的窗口矩形，关菜单时原样还原。
+    RECT hostRectBeforeMenu{};
+    bool hostExpandedForMenu = false;
+    POINT menuClient{};
+    // 关掉菜单的那一下鼠标不要顺带选中缩略图。
+    bool suppressClickUntilRelease = false;
 };
 
 StickerPanelPresenter &StickerPanelPresenter::Instance()
@@ -262,6 +278,8 @@ void StickerPanelPresenter::Show(const stickers::StickerPanelView &view)
 {
     if (!bound_ || !hwnd_)
         return;
+    // 换一页会重建场景，旧菜单和它撑大的窗口先收回去。
+    CloseContextMenu(true);
     impl_->view = view;
     // 宽度同候选窗（最小 360 DIP），高度约为候选窗的两倍（设计稿第 2.1 节）。
     RECT candidate{};
@@ -282,6 +300,7 @@ void StickerPanelPresenter::Show(const stickers::StickerPanelView &view)
 
 void StickerPanelPresenter::Hide()
 {
+    CloseContextMenu(false);
     visible_ = false;
     impl_->cells.clear();
     if (hwnd_)
@@ -335,6 +354,111 @@ int StickerPanelPresenter::HitTestItem(POINT screen_point) const
     return -1;
 }
 
+void StickerPanelPresenter::ShowItemMenu(int index, POINT client_point)
+{
+    if (!visible_ || !bound_ || !hwnd_ || !impl_->window || !impl_->scene)
+        return;
+    if (index < 0 || static_cast<size_t>(index) >= impl_->view.entries.size())
+        return;
+    POINT click_screen = client_point;
+    ClientToScreen(hwnd_, &click_screen);
+    CloseContextMenu(true);
+
+    const stickers::StickerPanelEntry &entry = impl_->view.entries[static_cast<size_t>(index)];
+    const WPARAM one_based = static_cast<WPARAM>(index + 1);
+    const auto make_item = [this](std::wstring label, std::function<void()> on_click) {
+        auto item = std::make_shared<msimeui::MenuFlyoutItem>(std::move(label), false);
+        item->SetColors(impl_->text, impl_->highlight);
+        item->SetOnClick(std::move(on_click));
+        return item;
+    };
+    auto stack = std::make_shared<msimeui::StackPanel>(0.0f);
+    stack->AddChild(make_item(L"这个词别再出这张", [this, one_based]() {
+        CloseContextMenu(true);
+        PostMessageW(hwnd_, WM_BLOCK_STICKER_ITEM, one_based, 0);
+    }));
+    stack->AddChild(make_item(entry.favorite ? L"取消收藏" : L"收藏", [this, one_based]() {
+        CloseContextMenu(true);
+        PostMessageW(hwnd_, WM_FAVORITE_STICKER_ITEM, one_based, 0);
+    }));
+
+    auto menu = std::make_shared<msimeui::Popup>(stack);
+    menu->SetMatchAnchorWidth(false);
+    menu->SetWidth(kContextMenuWidthDip);
+    menu->SetPadding({2.0f, 2.0f, 2.0f, 2.0f});
+    menu->SetBackgroundFill(impl_->surface);
+    menu->SetBorderColor(impl_->border);
+    menu->SetCornerRadius(6.0f);
+    menu->SetShadowEnabled(true);
+    menu->SetOffset(0.0f, 0.0f);
+    menu->SetConstrainToViewport(true);
+    const msimeui::SizeF menu_size = menu->MeasureInLayout({kContextMenuWidthDip, 4096.0f});
+    menu->ArrangeInLayout({0.0f, 0.0f, menu_size.width, menu_size.height});
+
+    // 与候选窗同一套定位规划：宿主窗口向菜单方向长大，卡片用根偏移留在屏幕上原来的位置。
+    RECT window_rect{};
+    GetWindowRect(hwnd_, &window_rect);
+    impl_->hostRectBeforeMenu = window_rect;
+    impl_->hostExpandedForMenu = true;
+    FanyImeUi::CandidateMenuMetrics metrics{};
+    metrics.menuWidthDip = menu_size.width;
+    metrics.menuHeightDip = menu_size.height;
+    const float dpi = impl_->window->GetDpi();
+    const float scale = dpi > 0.0f ? dpi / 96.0f : 1.0f;
+    const FanyImeUi::CandidateMenuPlacement plan = FanyImeUi::PlanCandidateMenuPlacement(
+        window_rect, click_screen, GetMonitorCoordinatesFromPoint(click_screen), scale, metrics);
+    impl_->menuClient = plan.menuClient;
+    if (impl_->scene)
+        impl_->scene->SetRootOffset({plan.contentOffsetXDip, plan.contentOffsetYDip});
+    if (plan.host.left != window_rect.left || plan.host.top != window_rect.top ||
+        plan.host.right != window_rect.right || plan.host.bottom != window_rect.bottom)
+    {
+        SetWindowPos(hwnd_, HWND_TOPMOST, plan.host.left, plan.host.top, plan.host.right - plan.host.left,
+                     plan.host.bottom - plan.host.top, SWP_NOACTIVATE);
+    }
+    const msimeui::PointF origin = impl_->window->ClientPixelsToDips(impl_->menuClient);
+    menu->SetAnchorRect({origin.x, origin.y, 1.0f, 0.0f});
+    menu->SetPlacement(msimeui::PopupPlacement::BelowLeading);
+    impl_->scene->AddPopup(menu, [this]() { CloseContextMenu(true); });
+    impl_->contextMenu = std::move(menu);
+    impl_->contextMenuOpen = true;
+    Present();
+    ValidateRect(hwnd_, nullptr);
+}
+
+void StickerPanelPresenter::CloseContextMenu(bool restore_host)
+{
+    if (!impl_ || !impl_->window)
+        return;
+    const bool had_popup = impl_->contextMenuOpen || impl_->contextMenu;
+    if (had_popup)
+    {
+        // 窗口缓存着悬停的 Visual 裸指针，popup 销毁前先把它丢下。
+        impl_->window->DispatchImportedMessage(WM_MOUSELEAVE, 0, 0);
+        impl_->window->FocusVisual(nullptr);
+    }
+    if (impl_->scene && impl_->contextMenu)
+        impl_->scene->RemovePopup(impl_->contextMenu.get(), false);
+    impl_->contextMenuOpen = false;
+    impl_->contextMenu.reset();
+    const bool host_moved = restore_host && impl_->hostExpandedForMenu;
+    if (host_moved && hwnd_)
+    {
+        const RECT &rc = impl_->hostRectBeforeMenu;
+        SetWindowPos(hwnd_, nullptr, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top,
+                     SWP_NOACTIVATE | SWP_NOZORDER);
+    }
+    impl_->hostExpandedForMenu = false;
+    if (impl_->scene)
+        impl_->scene->SetRootOffset({0.0f, 0.0f});
+    if (had_popup || host_moved)
+    {
+        Present();
+        if (hwnd_)
+            ValidateRect(hwnd_, nullptr);
+    }
+}
+
 bool StickerPanelPresenter::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
 {
     if (!bound_ || !impl_->window)
@@ -354,7 +478,50 @@ bool StickerPanelPresenter::HandleMessage(UINT message, WPARAM wParam, LPARAM lP
         return true;
     case WM_DPICHANGED:
         if (visible_)
+        {
+            CloseContextMenu(true);
             PlaceAndShow();
+        }
+        return true;
+    case WM_MOUSEMOVE:
+        // 菜单打开时鼠标消息归菜单，否则面板的点击是直接交给任务层处理的（见窗口过程）。
+        if (!impl_->contextMenuOpen)
+            return false;
+        impl_->window->DispatchImportedMessage(message, wParam, lParam);
+        Present();
+        return true;
+    case WM_LBUTTONDOWN:
+        if (!impl_->contextMenuOpen)
+            return false;
+        impl_->window->DispatchImportedMessage(message, wParam, lParam);
+        // 点在菜单外时这一下只负责关菜单，松手不能再选中缩略图。
+        if (!impl_->contextMenuOpen)
+            impl_->suppressClickUntilRelease = true;
+        else
+            Present();
+        return true;
+    case WM_LBUTTONUP:
+        if (impl_->suppressClickUntilRelease)
+        {
+            impl_->suppressClickUntilRelease = false;
+            return true;
+        }
+        if (!impl_->contextMenuOpen)
+            return false;
+        impl_->window->DispatchImportedMessage(message, wParam, lParam);
+        Present();
+        return true;
+    case WM_MOUSELEAVE:
+        if (!impl_->contextMenuOpen)
+            return false;
+        impl_->window->DispatchImportedMessage(message, wParam, lParam);
+        Present();
+        return true;
+    case WM_RBUTTONUP:
+        // 菜单开着时右键先关菜单；关着时交给窗口过程去打开它。
+        if (!impl_->contextMenuOpen)
+            return false;
+        CloseContextMenu(true);
         return true;
     default:
         return false;

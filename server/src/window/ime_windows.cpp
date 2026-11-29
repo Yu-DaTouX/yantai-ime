@@ -555,12 +555,19 @@ LRESULT CALLBACK WndProcStickerWindow(HWND hwnd, UINT message, WPARAM wParam, LP
     }
     case WM_RBUTTONUP: {
         POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
-        ClientToScreen(hwnd, &point);
-        const int index = StickerPanelPresenter::Instance().HitTestItem(point);
+        POINT screen = point;
+        ClientToScreen(hwnd, &screen);
+        const int index = StickerPanelPresenter::Instance().HitTestItem(screen);
         if (index >= 0)
-            FanyNamedPipe::ShowStickerPanelContextMenu(index, point);
+            StickerPanelPresenter::Instance().ShowItemMenu(index, point);
         return 0;
     }
+    case WM_BLOCK_STICKER_ITEM:
+        FanyNamedPipe::BlockStickerPanelItem(static_cast<int>(wParam) - 1);
+        return 0;
+    case WM_FAVORITE_STICKER_ITEM:
+        FanyNamedPipe::ToggleStickerPanelFavorite(static_cast<int>(wParam) - 1);
+        return 0;
     default:
         break;
     }
