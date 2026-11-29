@@ -158,7 +158,6 @@ struct FloatingToolbarItemsConfig
     bool punctuation = true;
     bool character_set = true;
     bool settings = true;
-    bool translate = true;
 };
 const FloatingToolbarItemsConfig &GetConfiguredFloatingToolbarItems();
 bool SetConfiguredFloatingToolbarItemEnabled(const std::string &item, bool enabled);

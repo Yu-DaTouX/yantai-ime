@@ -16,7 +16,6 @@
 #include "global/globals.h"
 #include "config/ime_config.h"
 #include "settings/update_check.h"
-#include "translation/selection_translate_service.h"
 #include "window/window_hook.h"
 #include "watchdog/watchdog_protocol.h"
 #include "log/candidate_diag_log.h"
@@ -179,7 +178,6 @@ bool IsKnownMainPipeEvent(UINT event_type)
     case FanyImePipeEventType::ClientSuspended:
     case FanyImePipeEventType::FocusRestored:
     case FanyImePipeEventType::HideCaretState:
-    case FanyImePipeEventType::SelectionTranslateReport:
         return true;
     default:
         return false;
@@ -508,13 +506,6 @@ void MainPipeClientThread(HANDLE clientPipe, uint64_t handlerId)
         const bool isActiveClient =
             activation.client_id == clientId && activation.epoch != 0 && IsActivePipeClient(clientId, activation.epoch);
         LogClientRouting(clientId, pipeData.event_type, isActiveClient);
-        if (!isActiveClient && pipeData.event_type == FanyImePipeEventType::SelectionTranslateReport)
-        {
-            // The command went to the foreground client while no client was active (Server just restarted); the
-            // service only accepts it from the client it asked.
-            translation::selection_service::OnTsfReport(clientId, 0, pipeData);
-            continue;
-        }
         if (!isActiveClient)
         {
             FANY_IPC_LOGF(L"[msime]: [ipc] ignored inactive main-pipe event: client_id={}, type={}", clientId,
@@ -545,12 +536,6 @@ void MainPipeClientThread(HANDLE clientPipe, uint64_t handlerId)
 
         case FanyImePipeEventType::HideCaretState: {
             EnqueueTask(TaskType::HideCaretState, pipeData, activation.epoch);
-            break;
-        }
-
-        case FanyImePipeEventType::SelectionTranslateReport: {
-            // 选中翻译的答复只在 Server 发过命令之后才有意义，状态机自己核对任务号和客户端。
-            translation::selection_service::OnTsfReport(clientId, activation.epoch, pipeData);
             break;
         }
 

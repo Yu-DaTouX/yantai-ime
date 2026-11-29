@@ -9,7 +9,6 @@
 #include "log/ftb_diag_log.h"
 #include "settings/settings_launcher.h"
 #include "skin/candidate_skin_catalog.h"
-#include "translation/selection_translate_service.h"
 #include "utils/common_utils.h"
 #include "utils/window_utils.h"
 #include "window/small_windows.h"
@@ -229,7 +228,7 @@ class ToolbarIconButton : public msimeui::Visual
             underline_ ? glyphSize_ * (kToolbarUnderlinedTextFontSizeFactor / kToolbarGlyphFontSizeFactor) : glyphSize_;
         if (ink.valid)
         {
-            // 把不同图标（如偏大的齿轮、偏小的标点、以及 UI 字体的「译」）按真实轮廓外接框归一到
+            // 把不同图标（如偏大的齿轮、偏小的标点）按真实轮廓外接框归一到
             // 一致的视觉大小；带实心状态胶囊底的按钮（如 Mac 蓝底「中/英」）略微收紧以留出内边距。
             const float maxInkEm = (std::max)(ink.widthEm, ink.heightEm);
             if (maxInkEm > 0.05f)
@@ -762,16 +761,6 @@ void FloatingToolbarPresenter::RebuildScene()
                                       FanyNamedPipe::EnqueueRefreshCandidatePageTask();
                                   }));
     }
-    if (items.translate)
-    {
-        // 选中文字后点「译」：读取宿主选区、本地模型翻成英文并替换；替换后约 10 秒内变「还原」。
-        // 状态由 selection_service 持有，这里只按当前状态选标签；翻译中点击会被状态机忽略。
-        const translation::selection_service::ButtonState state = translation::selection_service::CurrentButton();
-        specs.push_back(TextSpec("translate",
-                                 state.view == translation::selection::ButtonView::Translate ? "off" : "on",
-                                 translation::selection_service::ButtonLabel(state), false,
-                                 []() { translation::selection_service::OnToolbarClick(); }));
-    }
     if (items.settings)
     {
         specs.push_back(GlyphSpec("settings", "", kIconSettings, []() { OpenSettingsApplication(); }));
@@ -1053,12 +1042,6 @@ void FloatingToolbarPresenter::ApplyTheme()
     impl_->resources.SetBackdropComposition(impl_->backdropActive);
     impl_->light = light;
     ApplyAppearance();
-}
-
-void FloatingToolbarPresenter::RefreshTranslateButton()
-{
-    if (bound_)
-        ApplyAppearance();
 }
 
 void FloatingToolbarPresenter::ApplyAppearance()

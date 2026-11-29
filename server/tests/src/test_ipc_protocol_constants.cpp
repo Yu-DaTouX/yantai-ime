@@ -72,8 +72,12 @@ TEST_CASE(ipc_pipe_ready_is_a_distinct_server_reply)
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::UpdateInstallerReady, 40u);
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved41, 41u);
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::EnglishSensesPageChanged, 42u);
-    REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::SelectionTranslateCommand, 45u);
-    REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::MaxKnown, 45u);
+    // 45 was the selection-translation command (悬浮工具栏「译」按钮); retired, never reused.
+    REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved43, 43u);
+    REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved44, 44u);
+    REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved45, 45u);
+    REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::MaxKnown,
+               Global::DataFromServerMsgTypeToTsfWorkerThread::EnglishSensesPageChanged);
     REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::FocusSessionReady >
             Global::DataFromServerMsgTypeToTsfWorkerThread::PagingCommaPeriodChanged);
     REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::PipeReady >
@@ -138,10 +142,8 @@ TEST_CASE(ipc_pipe_ready_is_a_distinct_server_reply)
             Global::DataFromServerMsgTypeToTsfWorkerThread::UpdateInstallerReady);
     REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::EnglishSensesPageChanged >
             Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved41);
-    REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::SelectionTranslateCommand >
-            Global::DataFromServerMsgTypeToTsfWorkerThread::EnglishSensesPageChanged);
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::MaxKnown,
-               Global::DataFromServerMsgTypeToTsfWorkerThread::SelectionTranslateCommand);
+               Global::DataFromServerMsgTypeToTsfWorkerThread::EnglishSensesPageChanged);
 }
 
 TEST_CASE(ipc_retired_translation_mode_capabilities_stay_reserved)

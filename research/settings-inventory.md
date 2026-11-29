@@ -128,7 +128,9 @@
 | 提示位置 | general.caret_state_indicator_position | top-left | 选择光标状态提示显示在光标的哪个方向 | 保留（本机指定） | 提示显示在光标的哪个方向 |
 | 工具栏缩放 | general.floating_toolbar_scale | 1.0 | 相对系统 DPI 的额外缩放，不改变系统显示缩放 | 保留 | 相对系统 DPI 的额外缩放 |
 | 图标尺寸 | general.floating_toolbar_font_size | 22 | 图标基准大小（像素），再乘以上方缩放 | 合并 | —（并入「工具栏缩放」，固定 22） |
-| 工具栏组件 ×5（译 / 全半角 / 标点 / 简繁 / 设置） | general.floating_toolbar_translate 等 | true | 勾选要显示在悬浮工具栏中的功能 | 保留 | 勾选要显示的功能 |
+| 工具栏组件 ×4（全半角 / 标点 / 简繁 / 设置） | general.floating_toolbar_fullwidth 等 | true | 勾选要显示在悬浮工具栏中的功能 | 保留 | 勾选要显示的功能 |
+
+「译」（general.floating_toolbar_translate、选中文字翻译）已整体删除，出厂模板里不再有这个键，升级时用户配置里的旧值随之被丢弃。
 
 ## 皮肤
 

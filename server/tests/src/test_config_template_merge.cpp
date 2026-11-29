@@ -198,6 +198,36 @@ TEST_CASE(removed_translation_settings_are_dropped_on_upgrade_and_english_line_i
     }
 }
 
+// 悬浮工具栏的「译」按钮（选中文字翻译）已删除：出厂配置里不再有 general.floating_toolbar_translate，
+// 升级时用户配置里的旧值随之被丢弃；其余工具栏组件开关照常保留。
+TEST_CASE(removed_floating_toolbar_translate_is_dropped_on_upgrade)
+{
+    std::ifstream input(MSIME_DEFAULT_CONFIG_PATH, std::ios::binary);
+    REQUIRE(static_cast<bool>(input));
+    const std::string installed((std::istreambuf_iterator<char>(input)), {});
+    const auto working_path =
+        std::filesystem::path(MSIME_DEFAULT_CONFIG_PATH).parent_path().parent_path().parent_path() /
+        "server/assets/config/config.toml";
+    std::ifstream development(working_path, std::ios::binary);
+    REQUIRE(static_cast<bool>(development));
+    const std::string working((std::istreambuf_iterator<char>(development)), {});
+    for (const std::string &shipped : {installed, working})
+    {
+        const auto parsed = toml::parse(shipped);
+        REQUIRE(!parsed["general"]["floating_toolbar_translate"]);
+        REQUIRE(parsed["general"]["floating_toolbar_settings"].value_or(false));
+    }
+
+    const std::string old_config =
+        "[general]\nfloating_toolbar = true\nfloating_toolbar_translate = false\nfloating_toolbar_settings = true\n";
+    for (const auto &baseline : {std::string(), old_config})
+    {
+        const auto upgraded = toml::parse(MergeConfigIntoTemplate(installed, old_config, baseline));
+        REQUIRE(!upgraded["general"]["floating_toolbar_translate"]);
+        REQUIRE(upgraded["general"]["floating_toolbar_settings"].value_or(false));
+    }
+}
+
 TEST_CASE(shipped_english_first_page_count_defaults_and_upgrade_preserve_user_choice)
 {
     std::ifstream input(MSIME_DEFAULT_CONFIG_PATH, std::ios::binary);
