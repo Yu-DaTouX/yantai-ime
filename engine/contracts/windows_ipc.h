@@ -470,8 +470,11 @@ constexpr std::uint32_t Reserved45 = 45;
 // 既不拆管道也不回任何东西；Server 因此也收不到「没用上」的答复，它在写入剪贴板前就把
 // PasteSticker 当作尽力而为（见 server/src/stickers/sticker_paste.cpp）。
 constexpr std::uint32_t PasteClipboard = 46;
+// 表情面板是否打开。Payload "1"/"0"。打开时 TSF 把面板用到的键（1–8、←/→、PageUp/PageDown、Tab、Esc、
+// 字母、Backspace）当作服务端候选键交给 Server；关闭后恢复本来的本地行为（见 _IsKeyEaten）。
+constexpr std::uint32_t StickerPanelChanged = 47;
 // Highest opcode a live Server may send. A DLL older than an opcode filters the whole frame at this bound.
-constexpr std::uint32_t MaxKnown = PasteClipboard;
+constexpr std::uint32_t MaxKnown = StickerPanelChanged;
 // Source compatibility for the Server's historical spellings.
 constexpr std::uint32_t SwitchToEn = SwitchToEnglish;
 constexpr std::uint32_t SwitchToCn = SwitchToChinese;

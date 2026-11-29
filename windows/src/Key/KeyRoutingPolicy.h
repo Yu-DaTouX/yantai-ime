@@ -88,4 +88,44 @@ inline ModifiedKeyDisposition RouteModifiedKey(unsigned modifiers, bool windowsK
     return ModifiedKeyDisposition::Application;
 }
 
+// 表情面板打开时交给 Server 的键：1–8 选中、←/→、PageUp/PageDown 翻页、Tab 切页签、Esc 关闭、
+// 字母进入面板内搜索、Backspace 回退搜索词。只认不带 Ctrl/Alt/Win 的键；Server 端的同一套路由见
+// server/src/ipc/sticker_panel_key_policy.h。
+inline bool IsStickerPanelKey(unsigned virtualKey, unsigned modifiers)
+{
+    if ((modifiers & (kControl | kAlt)) != 0)
+    {
+        return false;
+    }
+    // 虚拟键码照抄 Windows.h，本头文件保持不依赖它（与同目录其他策略头一致）。
+    constexpr unsigned kLeft = 0x25, kRight = 0x27, kPageUp = 0x21, kPageDown = 0x22;
+    constexpr unsigned kTab = 0x09, kEscape = 0x1B, kBackspace = 0x08;
+    switch (virtualKey)
+    {
+    case kLeft:
+    case kRight:
+    case kPageUp:
+    case kPageDown:
+    case kTab:
+    case kEscape:
+    case kBackspace:
+        return true;
+    default:
+        break;
+    }
+    if (virtualKey >= '1' && virtualKey <= '8')
+    {
+        return true;
+    }
+    return virtualKey >= 'A' && virtualKey <= 'Z';
+}
+
+// 「中英文标点」之类的既有开关只在本机确认过组合时吃键；表情面板也只在有候选窗时打开，
+// 没有组合时按同一组合键必须留给宿主程序。
+inline bool ShouldClaimStickerPanelToggle(bool matchesConfiguredBinding, bool candidatesActive, bool supportsAction,
+                                          bool windowsKeyDown)
+{
+    return matchesConfiguredBinding && candidatesActive && supportsAction && !windowsKeyDown;
+}
+
 } // namespace key_route_policy

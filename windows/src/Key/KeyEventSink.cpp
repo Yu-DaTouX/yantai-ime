@@ -155,6 +155,20 @@ bool IsEnglishInputModeToggle(UINT code, UINT modifiers)
            FanyImeInputStateShortcuts::Action::EnglishCandidates;
 }
 
+// [keybindings] sticker_panel（默认 Ctrl+Shift+B）：只认协商过 InputStateShortcuts 的 Server，
+// 由 Server 判断有没有候选窗；这条键本身也只在有候选时才吃（见 ShouldClaimStickerPanelToggle）。
+bool IsStickerPanelToggle(UINT code, UINT modifiers)
+{
+    if ((modifiers & FanyImeKeyChord::Control) == 0)
+        return false;
+    if (!SupportsInputStateShortcuts())
+        return false;
+    if (IsWindowsKeyDownForCurrentMessage())
+        modifiers |= FanyImeKeyChord::Win;
+    return FanyUtils::ReadConfiguredSwitchLanguageHotkeys().input_state.Match(code, modifiers) ==
+           FanyImeInputStateShortcuts::Action::StickerPanel;
+}
+
 // Full-width and punctuation toggles are projected by the preserved-key FIFO, so they
 // may join it while text is pending; otherwise the deferred classifier would hand the
 // chord to the application.
@@ -399,6 +413,18 @@ BOOL CMetasequoiaIME::_IsKeyEaten(         //
             }
             return TRUE;
         }
+        // 表情面板：只在候选窗显示时吃这颗键，没有组合时留给宿主程序（同上，交 Server 决策）。
+        if (IsStickerPanelToggle(*pCodeOut, shortcutModifiers) &&
+            key_route_policy::ShouldClaimStickerPanelToggle(true, _candidateMode != CANDIDATE_NONE,
+                                                            SupportsInputStateShortcuts(), false))
+        {
+            if (pKeyState)
+            {
+                pKeyState->Category = CATEGORY_CANDIDATE;
+                pKeyState->Function = FUNCTION_TOGGLE_STICKER_PANEL;
+            }
+            return TRUE;
+        }
 
         // The English-line chords ([keybindings] commit_english / english_senses) commit the
         // highlighted word's English gloss or expand its senses. Shift+Enter commits the Server's
@@ -427,6 +453,19 @@ BOOL CMetasequoiaIME::_IsKeyEaten(         //
         if (Global::EnglishSensesPageActive.load(std::memory_order_relaxed) &&
             (*pCodeOut == VK_ESCAPE || *pCodeOut == VK_BACK) && shortcutModifiers == 0 &&
             _candidateMode != CANDIDATE_NONE)
+        {
+            if (pKeyState)
+            {
+                pKeyState->Category = CATEGORY_CANDIDATE;
+                pKeyState->Function = FUNCTION_SERVER_CANDIDATE_KEY;
+            }
+            return TRUE;
+        }
+
+        // 表情面板打开时，面板用到的键全部交给 Server（1–8 选中、←/→ 与 PageUp/PageDown 翻页、Tab 切页签、
+        // Esc 关闭、字母进入面板内搜索、Backspace 回退搜索词）。面板没打开时这些键照旧走本地分类。
+        if (Global::StickerPanelActive.load(std::memory_order_relaxed) && _candidateMode != CANDIDATE_NONE &&
+            key_route_policy::IsStickerPanelKey(*pCodeOut, shortcutModifiers & 0b00000111u))
         {
             if (pKeyState)
             {
@@ -1161,14 +1200,24 @@ CMetasequoiaIME::KeyDownDispatchResult CMetasequoiaIME::_DispatchKeyDown(
 
         // Without the capability the toggle goes out as the legacy KeyEvent. A custom
         // chord queued before a reconnect to such a Server has no legacy form.
-        const bool sendInputStateAction =
-            KeystrokeState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES && SupportsInputStateShortcuts();
+        const bool sendsInputStateAction = KeystrokeState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES ||
+                                           KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL;
+        const bool sendInputStateAction = sendsInputStateAction && SupportsInputStateShortcuts();
         if (KeystrokeState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES && !sendInputStateAction &&
             !IsLegacyEnglishInputModeToggle(code, capturedModifiers))
         {
             _ResetSessionAfterFailure(DeferredKeyFailureKind::Resync);
             return KeyDownDispatchResult::Complete;
         }
+        // 表情面板的快捷键没有旧形态：协商不上就不发（也不重放），这颗键已经吃掉了。
+        if (KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL && !sendInputStateAction)
+        {
+            return KeyDownDispatchResult::Complete;
+        }
+        const unsigned inputStateAction =
+            KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL
+                ? static_cast<unsigned>(FanyImeInputStateShortcuts::Action::StickerPanel)
+                : static_cast<unsigned>(FanyImeInputStateShortcuts::Action::EnglishCandidates);
         Global::Keycode = code;
         Global::wch = wch;
         Global::ModifiersDown = capturedModifiers;
@@ -1206,10 +1255,11 @@ CMetasequoiaIME::KeyDownDispatchResult CMetasequoiaIME::_DispatchKeyDown(
                                 L"", KeyEventPayloadWriteMask(includeCaretAnchor));
 
         PerfTimer sendKeyEventTimer;
-        const KeyEventSendResult sendResult = SendKeyEventToUIProcess(
-            &requestId,
-            sendInputStateAction ? static_cast<unsigned>(FanyImeInputStateShortcuts::Action::EnglishCandidates) : 0);
+        const KeyEventSendResult sendResult =
+            SendKeyEventToUIProcess(&requestId, sendInputStateAction ? inputStateAction : 0);
         if (KeystrokeState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES)
+            KeystrokeState.Function = FUNCTION_CANCEL;
+        if (KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL)
             KeystrokeState.Function = FUNCTION_CANCEL;
         if (KeystrokeState.Function == FUNCTION_TOGGLE_CHARACTER_SET)
         {

@@ -78,8 +78,12 @@ TEST_CASE(ipc_pipe_ready_is_a_distinct_server_reply)
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved45, 45u);
     // 46 是表情上屏：Server 把图片放进剪贴板后让 TSF 发 Ctrl+V。旧 DLL 在 MaxKnown 处过滤整帧。
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::PasteClipboard, 46u);
+    // 47 是表情面板开关状态：打开时 TSF 把面板用到的键交给 Server。旧 DLL 在 MaxKnown 处过滤整帧。
+    REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::StickerPanelChanged, 47u);
+    REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::StickerPanelChanged >
+            Global::DataFromServerMsgTypeToTsfWorkerThread::PasteClipboard);
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::MaxKnown,
-               Global::DataFromServerMsgTypeToTsfWorkerThread::PasteClipboard);
+               Global::DataFromServerMsgTypeToTsfWorkerThread::StickerPanelChanged);
     REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::FocusSessionReady >
             Global::DataFromServerMsgTypeToTsfWorkerThread::PagingCommaPeriodChanged);
     REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::PipeReady >
@@ -146,8 +150,10 @@ TEST_CASE(ipc_pipe_ready_is_a_distinct_server_reply)
             Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved41);
     REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::PasteClipboard >
             Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved45);
+    REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::StickerPanelChanged >
+            Global::DataFromServerMsgTypeToTsfWorkerThread::PasteClipboard);
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::MaxKnown,
-               Global::DataFromServerMsgTypeToTsfWorkerThread::PasteClipboard);
+               Global::DataFromServerMsgTypeToTsfWorkerThread::StickerPanelChanged);
 }
 
 TEST_CASE(ipc_retired_translation_mode_capabilities_stay_reserved)

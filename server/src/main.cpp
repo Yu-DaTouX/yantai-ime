@@ -16,6 +16,7 @@
 #include "english/english_ime.h"
 #include "translation/gloss_service.h"
 #include "mixed/mixed_candidates.h"
+#include "stickers/sticker_library.h"
 #include "engine/neural/rescore_worker.h"
 #include "engine/contracts/assets/assets.h"
 #include "engine/core/runtime_paths.h"
@@ -197,6 +198,13 @@ int CALLBACK WinMain(_In_ HINSTANCE hInstance, _In_ HINSTANCE /*hPrevInstance*/,
                            [](MixedCandidates::Result result, const std::string &input, uint64_t generation) {
                                FanyNamedPipe::EnqueueMixedCandidates(std::move(result), input, generation);
                            });
+    // 表情库：图片与 stickers.db 都在数据目录下；emoji 桥借用 others.db 的拼音表。总开关关着时不打开，
+    // 面板、候选窗角标与上屏都跟着一起不出现。
+    if (GetConfiguredStickersEnabled())
+    {
+        stickers::StickerLibrary::Shared().Open(CommonUtils::get_ime_data_path(),
+                                                CommonUtils::get_ime_data_path() + "\\others.db");
+    }
     // U 模式第一次查询要解析十几万行的拆字表、加载 cpp-pinyin 词典，放在按键回复里会卡住 Shift+U
     // 之后的第一个字母。没开这个模式的用户不多读这两份数据。
     std::thread radical_warmup;

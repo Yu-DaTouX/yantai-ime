@@ -92,6 +92,24 @@ int main()
     CheckDisposition("ctrl+backspace outside a composition", RouteModifiedKey(kControl, false, false),
                      ModifiedKeyDisposition::Application);
 
+    // 表情面板打开时，这些键交给 Server（面板上的 1–8、翻页、Tab、Esc、字母、Backspace）。
+    Check("panel digit", IsStickerPanelKey('1', 0), true);
+    Check("panel digit 8", IsStickerPanelKey('8', 0), true);
+    Check("panel digit 9 is a normal key", IsStickerPanelKey('9', 0), false);
+    Check("panel left", IsStickerPanelKey(0x25, 0), true);
+    Check("panel page down", IsStickerPanelKey(0x22, 0), true);
+    Check("panel tab", IsStickerPanelKey(0x09, 0), true);
+    Check("panel escape", IsStickerPanelKey(0x1B, 0), true);
+    Check("panel letter", IsStickerPanelKey('A', 0), true);
+    Check("panel backspace", IsStickerPanelKey(0x08, 0), true);
+    Check("panel space stays a normal key", IsStickerPanelKey(0x20, 0), false);
+    Check("panel ctrl+c belongs to the app", IsStickerPanelKey('C', kControl), false);
+    Check("panel alt+left belongs to the app", IsStickerPanelKey(0x25, kAlt), false);
+    // 没有候选窗时同一个组合键必须留给宿主程序。
+    Check("panel toggle without candidates", ShouldClaimStickerPanelToggle(true, false, true, false), false);
+    Check("panel toggle with candidates", ShouldClaimStickerPanelToggle(true, true, true, false), true);
+    Check("panel toggle without negotiation", ShouldClaimStickerPanelToggle(true, true, false, false), false);
+
     if (failures != 0)
     {
         return 1;

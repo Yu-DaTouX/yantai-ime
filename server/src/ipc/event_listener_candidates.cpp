@@ -1,6 +1,7 @@
 // 候选页的构建与发布：按输入模式查候选（PrepareCandidateList）、组页并发布给候选窗，
 // 以及调频用的排序键和翻页时的候选扩展。
 #include "ipc/event_listener_internal.h"
+#include "ipc/sticker_panel_key_policy.h"
 #include <Windows.h>
 #include <string>
 #include <algorithm>
@@ -843,8 +844,14 @@ void PrepareCandidateList(uint64_t client_id, uint64_t activation_epoch)
             mixed.symbol_codes = SymbolMixedCodes(current_input);
         if (GetConfiguredDateTimeCandidatesEnabled() && g_inputSession->prefix_end() == current_input.size())
             mixed.date_time_keyword = DateTimeMixedKeyword(current_input);
+        // 表情联想：候选窗角标「表情 N」只提示命中数，不往候选里插图。
+        if (GetConfiguredStickersEnabled() && GetConfiguredStickerCandidateHint() &&
+            !Global::candidate_ui.items.empty())
+        {
+            mixed.sticker_term = FanyImeIpc::StickerMatchTerm(CandidateOutputText(Global::candidate_ui.items.front()));
+        }
         if (mixed.english || mixed.emoji || mixed.kaomoji || !mixed.symbol_codes.empty() ||
-            !mixed.date_time_keyword.empty())
+            !mixed.date_time_keyword.empty() || !mixed.sticker_term.empty())
         {
             mixed.input = current_input;
             mixed.scheme = scheme;

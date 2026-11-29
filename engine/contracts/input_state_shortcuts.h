@@ -10,17 +10,20 @@ enum class Action : unsigned
 {
     EnglishCandidates = 1,
     FullWidth = 2,
-    Punctuation = 3
+    Punctuation = 3,
+    // 表情面板：有候选窗时打开/关闭（Server 端处理，见 sticker_panel_presenter）。
+    StickerPanel = 4
 };
 struct Definition
 {
     Action action;
     std::string_view key, label, defaultBinding, editor;
 };
-inline constexpr std::array<Definition, 3> Definitions = {
+inline constexpr std::array<Definition, 4> Definitions = {
     {{Action::EnglishCandidates, "toggle_english_candidates", "英文候选", "Ctrl+Shift+KeyE", "englishCandidatesHotkey"},
      {Action::FullWidth, "toggle_full_width", "全角 / 半角", "Ctrl+Shift+Space", "fullWidthHotkey"},
-     {Action::Punctuation, "toggle_punctuation", "中英文标点", "Ctrl+Period", "punctuationHotkey"}}};
+     {Action::Punctuation, "toggle_punctuation", "中英文标点", "Ctrl+Period", "punctuationHotkey"},
+     {Action::StickerPanel, "sticker_panel", "表情面板", "Ctrl+Shift+KeyB", "stickerPanelHotkey"}}};
 using Values = std::array<std::string_view, Definitions.size()>;
 inline constexpr Values Defaults()
 {

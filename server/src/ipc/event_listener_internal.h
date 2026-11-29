@@ -313,5 +313,16 @@ void ApplyCandidateTranslations(std::vector<EnglishIme::TranslationResult> resul
 void ApplyMixedCandidates(MixedCandidates::Result result, const std::string &input, uint64_t generation);
 void EnqueueStoreUserPhraseTask(const std::string &pinyin, const std::string &word, bool pinyin_is_canonical = false);
 bool ResolveCandidateItem(int one_based_index, WordItem &item);
+// 表情面板（event_listener_stickers.cpp）：状态、开关、按键与选中上屏。
+bool IsStickerPanelActive();
+// 有候选窗时打开面板，已打开则关闭；配置关掉或库没打开时什么都不做。
+void ToggleStickerPanel();
+void CloseStickerPanel();
+// 面板打开时按 1–8：index 从 0 起，对应本页第几张。
+void CommitStickerPanelItem(int index);
+// 面板打开时的按键。返回 true 表示这颗键归面板并已处理（调用方回 NavigationIgnored）。
+bool HandleStickerPanelKey(unsigned keycode, wchar_t wch);
+// 缩略图右键菜单：「这个词别再出这张」与收藏/取消收藏。
+void ShowStickerPanelContextMenu(int index, POINT screen_point);
 bool SendCurrentDataToClient(uint64_t client_id, uint64_t activation_epoch, uint64_t request_id);
 } // namespace FanyNamedPipe

@@ -1,0 +1,103 @@
+// 表情面板的纯策略：按键归属（面板开/关、有/没有组合）、匹配词提取、页签与页码、落点翻转。
+#include "ipc/sticker_panel_key_policy.h"
+#include "window/sticker_panel_placement.h"
+#include "tests/includes/test_framework.h"
+
+TEST_CASE(sticker_panel_keys_only_route_while_open_with_input)
+{
+    using FanyImeIpc::RouteStickerPanelKey;
+    using FanyImeIpc::StickerPanelKey;
+
+    // 面板没开：任何键都不归面板，宿主照常拿到。
+    REQUIRE(RouteStickerPanelKey('1', L'1', 0, false, true, true).key == StickerPanelKey::None);
+    // 面板开着但既没候选也没组合：也不拦。
+    REQUIRE(RouteStickerPanelKey('1', L'1', 0, true, false, false).key == StickerPanelKey::None);
+}
+
+TEST_CASE(sticker_panel_key_actions)
+{
+    using FanyImeIpc::RouteStickerPanelKey;
+    using FanyImeIpc::StickerPanelKey;
+
+    const auto digit = RouteStickerPanelKey('3', L'3', 0, true, true, true);
+    REQUIRE(digit.key == StickerPanelKey::SelectDigit);
+    REQUIRE_EQ(digit.digit, 3);
+    // 9 不是面板上的编号（1–8 之外没有图）。
+    REQUIRE(RouteStickerPanelKey('9', L'9', 0, true, true, true).key == StickerPanelKey::None);
+
+    REQUIRE(RouteStickerPanelKey(0x25, 0, 0, true, true, true).key == StickerPanelKey::PreviousPage);
+    REQUIRE(RouteStickerPanelKey(0x21, 0, 0, true, true, true).key == StickerPanelKey::PreviousPage);
+    REQUIRE(RouteStickerPanelKey(0x27, 0, 0, true, true, true).key == StickerPanelKey::NextPage);
+    REQUIRE(RouteStickerPanelKey(0x22, 0, 0, true, true, true).key == StickerPanelKey::NextPage);
+    REQUIRE(RouteStickerPanelKey(0x09, 0, 0, true, true, true).key == StickerPanelKey::NextTab);
+    REQUIRE(RouteStickerPanelKey(0x1B, 0, 0, true, true, true).key == StickerPanelKey::Close);
+    REQUIRE(RouteStickerPanelKey(0x08, 0, 0, true, true, true).key == StickerPanelKey::SearchBackspace);
+
+    const auto letter = RouteStickerPanelKey('M', L'm', 0, true, true, true);
+    REQUIRE(letter.key == StickerPanelKey::SearchChar);
+    REQUIRE_EQ(letter.character, 'm');
+    // Shift 只影响大小写，仍然进搜索。
+    const auto shifted = RouteStickerPanelKey('M', L'M', FanyImeKeyChord::Shift, true, true, true);
+    REQUIRE(shifted.key == StickerPanelKey::SearchChar);
+    REQUIRE_EQ(shifted.character, 'm');
+    // Ctrl / Alt 组合键归宿主程序（例如 Ctrl+C 照常复制）。
+    REQUIRE(RouteStickerPanelKey('C', L'c', FanyImeKeyChord::Control, true, true, true).key == StickerPanelKey::None);
+    REQUIRE(RouteStickerPanelKey(0x25, 0, FanyImeKeyChord::Alt, true, true, true).key == StickerPanelKey::None);
+}
+
+TEST_CASE(sticker_panel_match_term_is_the_last_word)
+{
+    using FanyImeIpc::StickerMatchTerm;
+    // 首选只有一个词时就是整串。
+    REQUIRE_EQ(StickerMatchTerm("我的呢"), std::string("我的呢"));
+    // 按空格与中英文标点切分，只取最后一个词（设计稿第 5 节）。
+    REQUIRE_EQ(StickerMatchTerm("我也 我的呢"), std::string("我的呢"));
+    REQUIRE_EQ(StickerMatchTerm("绝了，离谱"), std::string("离谱"));
+    REQUIRE_EQ(StickerMatchTerm("今天 好开心！"), std::string("好开心"));
+    REQUIRE_EQ(StickerMatchTerm("wocao 离谱."), std::string("离谱"));
+    // 整串都是标点时没有可用的词，原样返回。
+    REQUIRE_EQ(StickerMatchTerm("？！"), std::string("？！"));
+    REQUIRE_EQ(StickerMatchTerm(""), std::string(""));
+}
+
+TEST_CASE(sticker_panel_tab_and_page_wrap)
+{
+    using FanyImeIpc::ClampStickerPanelPage;
+    using FanyImeIpc::NextStickerPanelTab;
+    REQUIRE_EQ(NextStickerPanelTab(0), 1);
+    REQUIRE_EQ(NextStickerPanelTab(3), 0); // 全部 → 回到匹配
+    REQUIRE_EQ(ClampStickerPanelPage(-1, 3), 0);
+    REQUIRE_EQ(ClampStickerPanelPage(2, 3), 2);
+    REQUIRE_EQ(ClampStickerPanelPage(9, 3), 2);
+    REQUIRE_EQ(ClampStickerPanelPage(5, 0), 0); // 空结果只有一页
+}
+
+TEST_CASE(sticker_panel_placement_below_or_flipped_above)
+{
+    using stickers::PlaceStickerPanel;
+    RECT card{100, 100, 500, 180}; // 400 × 80
+    RECT workArea{0, 0, 1920, 1080};
+
+    // 空间足够：贴在候选窗正下方，宽度不小于 360 DIP。
+    const auto below = PlaceStickerPanel(card, workArea, 1.0f, 400, 160);
+    REQUIRE(!below.above);
+    REQUIRE_EQ(below.rect.top, 180 + stickers::kStickerPanelGapDip);
+    REQUIRE_EQ(below.rect.left, 100);
+    REQUIRE_EQ(below.rect.right, 500);
+
+    // 候选窗贴着屏幕底边：翻到上方。
+    RECT bottomCard{100, 1000, 500, 1060};
+    const auto above = PlaceStickerPanel(bottomCard, workArea, 1.0f, 400, 160);
+    REQUIRE(above.above);
+    REQUIRE_EQ(above.rect.bottom, 1000 - stickers::kStickerPanelGapDip);
+    REQUIRE_EQ(above.rect.top, above.rect.bottom - 160);
+
+    // 比候选窗窄时按最小宽度 360 DIP 撑开（高 DPI 下按物理像素换算）。
+    const auto narrow = PlaceStickerPanel(RECT{0, 0, 200, 80}, workArea, 1.5f, 540, 160);
+    REQUIRE_EQ(narrow.rect.right - narrow.rect.left, 540);
+
+    // 右边缘的候选窗：整块推回工作区内。
+    RECT rightCard{1800, 100, 1920, 180};
+    const auto shifted = PlaceStickerPanel(rightCard, workArea, 1.0f, 400, 160);
+    REQUIRE_EQ(shifted.rect.right, workArea.right);
+}
