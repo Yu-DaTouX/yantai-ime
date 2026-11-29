@@ -82,6 +82,8 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
         REQUIRE(GetConfiguredStickersEnabled());
         REQUIRE(GetConfiguredStickerRestoreClipboard());
         REQUIRE(GetConfiguredFloatingToolbarItems().stickers);
+        REQUIRE(GetConfiguredStickerAutoTagEndpoint().empty());
+        REQUIRE(GetConfiguredStickerAutoTagModel().empty());
         REQUIRE_EQ(GetConfiguredStickerPanelBinding(), std::string("Ctrl+Shift+KeyB"));
         REQUIRE_EQ(GetConfiguredStickerQuickSendBinding(), std::string("Ctrl+Shift+KeyQ"));
         // 出厂快捷键必须能被契约里的解析器认出来，否则面板永远打不开。
@@ -92,6 +94,8 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
         REQUIRE(SetConfiguredStickersEnabled(false));
         REQUIRE(SetConfiguredStickerRestoreClipboard(false));
         REQUIRE(SetConfiguredFloatingToolbarItemEnabled("stickers", false));
+        REQUIRE(SetConfiguredStickerAutoTagEndpoint("http://127.0.0.1:8080/v1"));
+        REQUIRE(SetConfiguredStickerAutoTagModel("qwen3-vl"));
         REQUIRE(!GetConfiguredStickersEnabled());
         REQUIRE(!GetConfiguredStickerRestoreClipboard());
         REQUIRE(!GetConfiguredFloatingToolbarItems().stickers);
@@ -102,12 +106,16 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
         const std::string written = ReadText(root / L"metasequoiaime" / L"config.toml");
         REQUIRE(written.find("enabled = false") != std::string::npos);
         REQUIRE(written.find("floating_toolbar_stickers = false") != std::string::npos);
+        REQUIRE(written.find("auto_tag_endpoint = \"http://127.0.0.1:8080/v1\"") != std::string::npos);
+        REQUIRE(written.find("auto_tag_model = \"qwen3-vl\"") != std::string::npos);
 
         // 重新读一遍：值来自文件，不是残留在内存里的那份。
         InitImeConfig();
         REQUIRE(!GetConfiguredStickersEnabled());
         REQUIRE(!GetConfiguredStickerRestoreClipboard());
         REQUIRE(!GetConfiguredFloatingToolbarItems().stickers);
+        REQUIRE_EQ(GetConfiguredStickerAutoTagEndpoint(), std::string("http://127.0.0.1:8080/v1"));
+        REQUIRE_EQ(GetConfiguredStickerAutoTagModel(), std::string("qwen3-vl"));
     }
     InitImeConfig();
     fs::remove_all(root, error);

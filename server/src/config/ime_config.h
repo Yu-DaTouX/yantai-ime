@@ -198,6 +198,12 @@ bool GetConfiguredStickersEnabled();
 bool SetConfiguredStickersEnabled(bool enabled);
 bool GetConfiguredStickerRestoreClipboard();
 bool SetConfiguredStickerRestoreClipboard(bool enabled);
+// 自动打标签的 OpenAI 兼容接口（[stickers] auto_tag_endpoint / auto_tag_model）。地址为空表示关闭；
+// API Key 不在这里，存 Windows 凭据管理器。
+const std::string &GetConfiguredStickerAutoTagEndpoint();
+bool SetConfiguredStickerAutoTagEndpoint(const std::string &endpoint);
+const std::string &GetConfiguredStickerAutoTagModel();
+bool SetConfiguredStickerAutoTagModel(const std::string &model);
 // 表情面板快捷键的原样配置（"Ctrl+Shift+KeyB"），空串表示未绑定，解析由调用方完成。
 // 写入只接受能被 FanyImeKeyChord::Parse 认出的写法；格式不对时不落盘、返回 false。
 const std::string &GetConfiguredStickerPanelBinding();

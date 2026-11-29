@@ -491,6 +491,8 @@ std::wstring BuildConfigMessage(bool refresh_skin_catalog)
           {"stickers",
            {{"enabled", GetConfiguredStickersEnabled()},
             {"restore_clipboard", GetConfiguredStickerRestoreClipboard()},
+            {"auto_tag_endpoint", GetConfiguredStickerAutoTagEndpoint()},
+            {"auto_tag_model", GetConfiguredStickerAutoTagModel()},
             {"panel_hotkey", GetConfiguredStickerPanelBinding()},
             {"quick_send_hotkey", GetConfiguredStickerQuickSendBinding()}}},
           {"network", {{"proxy_mode", network_proxy.mode}, {"proxy_server", network_proxy.server}}},
@@ -710,6 +712,10 @@ bool ApplyConfigUpdate(const json::object &data)
         return SetConfiguredStickersEnabled(json::value_to<bool>(data.at("value")));
     if (path == "stickers.restore_clipboard")
         return SetConfiguredStickerRestoreClipboard(json::value_to<bool>(data.at("value")));
+    if (path == "stickers.auto_tag_endpoint")
+        return SetConfiguredStickerAutoTagEndpoint(json::value_to<std::string>(data.at("value")));
+    if (path == "stickers.auto_tag_model")
+        return SetConfiguredStickerAutoTagModel(json::value_to<std::string>(data.at("value")));
     if (path == "general.cn_en_mixed_input")
         return SetConfiguredEnglishCandidatesEnabled(json::value_to<bool>(data.at("value")));
     if (path == "general.english_line")

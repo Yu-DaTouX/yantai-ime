@@ -532,6 +532,9 @@ add_executable(${SETTINGS_EXECUTABLE_NAME} WIN32
     "./src/stickers/sticker_image.h"
     "./src/stickers/sticker_library.cpp"
     "./src/stickers/sticker_library.h"
+    # 自动打标签：只用看图模型的两步提示，跑在设置进程的后台线程上。
+    "./src/stickers/sticker_auto_tag.cpp"
+    "./src/stickers/sticker_auto_tag.h"
     "./src/settings/dictionary_manager.cpp"
     "./src/settings/dictionary_manager.h"
     "./src/settings/dictionary_validation.cpp"
@@ -590,6 +593,8 @@ target_link_libraries(${SETTINGS_EXECUTABLE_NAME} PRIVATE
     d2d1
     dwrite
     shell32
+    # 自动打标签的 API Key 存在 Windows 凭据管理器。
+    advapi32
     # 表情库导入用 WIC 解码图片。
     windowscodecs
 )

@@ -2,6 +2,7 @@
 #include "settings/native/native_page_skin_common.h"
 
 #include "settings/native/native_page_help_widgets.h"
+#include "stickers/sticker_auto_tag.h"
 
 #include "msimeui/DeviceResources.h"
 #include "msimeui/Window.h"
@@ -15,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include <shobjidl.h>
 #include <wincodec.h>
@@ -49,6 +51,15 @@ std::wstring Wide(const std::string &utf8)
 std::wstring WidePath(const std::string &utf8)
 {
     return std::filesystem::path(std::filesystem::u8path(utf8)).wstring();
+}
+
+std::wstring Trim(const std::wstring &text)
+{
+    const size_t first = text.find_first_not_of(L" \t\r\n　");
+    if (first == std::wstring::npos)
+        return {};
+    const size_t last = text.find_last_not_of(L" \t\r\n　");
+    return text.substr(first, last - first + 1);
 }
 
 // ---------------------------------------------------------------------------------
@@ -1111,6 +1122,159 @@ VisualPtr BuildStickersPage(PageContext &context)
     switches->Add(std::make_shared<Divider>(Divider::Kind::Option));
     switches->Add(padded(MakeRow(L"上屏后恢复剪贴板", L"粘贴表情后还原原来的剪贴板内容",
                                  BindToggle(context, "stickers.restore_clipboard"))));
+
+    // ---- 自动打标签 ----
+    {
+        auto body = std::make_shared<Column>(0.0f);
+        body->Add(MakeTitle(L"自动打标签"));
+
+        TextField::Options endpoint_options;
+        endpoint_options.placeholder = L"http://127.0.0.1:8080/v1";
+        auto endpoint = BindText(context, "stickers.auto_tag_endpoint", endpoint_options);
+
+        TextField::Options model_options;
+        model_options.placeholder = L"本地 llama-server 可留空";
+        auto model = BindText(context, "stickers.auto_tag_model", model_options);
+
+        TextField::Options key_options;
+        key_options.password = true;
+        key_options.revealButton = true;
+        key_options.placeholder = L"留空表示不带 Authorization";
+        auto api_key = std::make_shared<TextField>(key_options);
+        if (std::string stored; stickers::autotag::ReadApiKey(&stored))
+            api_key->SetText(Widen(stored));
+        api_key->SetOnCommit([](const std::wstring &text) { stickers::autotag::SaveApiKey(Narrow(text)); });
+
+        // 文本框占满一行的剩余宽度即可，不跟标志行右对齐：页宽变窄时右对齐的定宽控件会伸出卡片。
+        const auto field_block = [](std::wstring label, std::shared_ptr<TextField> field) {
+            field->SetMaxWidth(420.0f);
+            auto block = std::make_shared<Column>(6.0f);
+            block->Add(MakeLabel(std::move(label), DocStyle(12.0f, DWRITE_FONT_WEIGHT_MEDIUM), TextRole::Secondary));
+            block->Add(field);
+            block->SetMaxWidth(420.0f);
+            return block;
+        };
+        auto fields = std::make_shared<Column>(12.0f);
+        fields->Add(field_block(L"接口地址（留空关闭）", endpoint));
+        fields->Add(field_block(L"模型名（本地 llama-server 可留空）", model));
+        fields->Add(field_block(L"API Key（留空不带 Authorization）", api_key));
+        body->Add(fields);
+        body->Add(MakeDescription(L"模型生成的标签需要你确认后才会提高权重；\n建议用本地 llama-server + Qwen3-VL-2B"));
+
+        auto button = std::make_shared<Button>(L"为未标注的图生成标签", ButtonKind::Primary);
+        auto status = std::make_shared<Label>(L"", CaptionStyle(), TextRole::Muted);
+        auto action = std::make_shared<Row>(12.0f);
+        action->SetMargin({0.0f, 6.0f, 0.0f, 0.0f});
+        action->SetAlign(Row::Align::Center);
+        action->Add(button);
+        action->Add(status, 1.0f);
+        body->Add(action);
+        page.AddSection(body);
+
+        // 任务在后台线程跑，这里每 400ms 读一次进度；结束后自毁计时器。
+        auto timer = std::make_shared<std::unique_ptr<UiTimer>>();
+        std::weak_ptr<std::unique_ptr<UiTimer>> weak_timer = timer;
+        std::weak_ptr<StickerPageState> weak_state = state;
+        auto was_running = std::make_shared<bool>(false);
+        auto refresh = [weak_state, weak_button = std::weak_ptr<Button>(button),
+                        weak_status = std::weak_ptr<Label>(status), was_running]() -> bool {
+            const std::shared_ptr<StickerPageState> page_state = weak_state.lock();
+            const std::shared_ptr<Button> action_button = weak_button.lock();
+            const std::shared_ptr<Label> progress_label = weak_status.lock();
+            if (!page_state || !action_button || !progress_label)
+                return false;
+            const stickers::autotag::Progress progress = stickers::autotag::Job::Shared().Snapshot();
+            if (progress.running)
+            {
+                *was_running = true;
+                action_button->SetText(L"停止");
+                std::wstring text = progress.total > 0 ? L"已完成 " + std::to_wstring(progress.done) + L" / " +
+                                                             std::to_wstring(progress.total)
+                                                       : std::wstring(L"准备中…");
+                if (progress.failed > 0)
+                    text += L"，失败 " + std::to_wstring(progress.failed) + L" 张";
+                progress_label->SetText(text);
+                progress_label->SetRole(TextRole::Muted);
+                return true;
+            }
+            action_button->SetText(L"为未标注的图生成标签");
+            if (!*was_running)
+                return false;
+            *was_running = false;
+            std::wstring text;
+            if (progress.cancel_requested)
+                text = L"已停止：已完成 " + std::to_wstring(progress.done) + L" / " + std::to_wstring(progress.total);
+            else if (progress.total == 0)
+                text = L"没有需要标注的图";
+            else
+                text = L"完成：共 " + std::to_wstring(progress.total) + L" 张，" + std::to_wstring(progress.tagged) +
+                       L" 张生成了标签";
+            if (progress.failed > 0)
+                text += L"，" + std::to_wstring(progress.failed) + L" 张请求失败";
+            if (!progress.cancel_requested && progress.failed > 0 && !progress.last_error.empty())
+                text += L"（" + Widen(progress.last_error) + L"）";
+            progress_label->SetText(text);
+            progress_label->SetRole(progress.failed > 0 && progress.tagged == 0 ? TextRole::Danger : TextRole::Muted);
+            page_state->RefreshAll();
+            return false;
+        };
+        button->SetOnClick(
+            [&context, state, endpoint, model, api_key, button, status, refresh, timer, weak_timer, was_running]() {
+                if (stickers::autotag::Job::Shared().Snapshot().running)
+                {
+                    stickers::autotag::Job::Shared().Cancel();
+                    status->SetText(L"正在停止…");
+                    return;
+                }
+                stickers::autotag::Settings settings;
+                settings.endpoint = Narrow(Trim(endpoint->GetText()));
+                settings.model = Narrow(Trim(model->GetText()));
+                settings.api_key = Narrow(Trim(api_key->GetText()));
+                if (settings.endpoint.empty())
+                {
+                    status->SetText(L"请先填写接口地址");
+                    status->SetRole(TextRole::Danger);
+                    return;
+                }
+                // 文本输入框失焦才提交；直接点按钮时先把当前值落到配置与凭据里。
+                context.model.Update("stickers.auto_tag_endpoint", settings.endpoint);
+                context.model.Update("stickers.auto_tag_model", settings.model);
+                if (!stickers::autotag::SaveApiKey(settings.api_key))
+                {
+                    status->SetText(L"无法保存 API Key");
+                    status->SetRole(TextRole::Danger);
+                    return;
+                }
+                StickerLibrary *library = state->Library();
+                if (!library)
+                {
+                    status->SetText(L"表情库打不开，请检查数据目录是否可写。");
+                    status->SetRole(TextRole::Danger);
+                    return;
+                }
+                if (!stickers::autotag::Job::Shared().Start(settings, *library))
+                {
+                    status->SetText(L"无法启动自动标注");
+                    status->SetRole(TextRole::Danger);
+                    return;
+                }
+                *was_running = true;
+                status->SetText(L"准备中…");
+                status->SetRole(TextRole::Muted);
+                button->SetText(L"停止");
+                if (!*timer)
+                {
+                    *timer = std::make_unique<UiTimer>(context.host.Hwnd(), 400, [refresh, weak_timer]() {
+                        if (refresh())
+                            return;
+                        if (const auto held = weak_timer.lock())
+                            held->reset();
+                    });
+                }
+            });
+    }
+
+    // 开关放在自动打标签之后：这一节的输入框和按钮更高，先让用户看到本页的主要操作。
     page.AddSection(switches);
 
     // ---- 快捷键 ----

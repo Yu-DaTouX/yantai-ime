@@ -100,6 +100,8 @@ std::string g_english_senses_binding = "Ctrl+Shift+Enter";
 // [stickers] 段出厂全开；表情面板默认 Ctrl+Shift+B（设计稿第 8 节）。
 bool g_stickers_enabled = true;
 bool g_sticker_restore_clipboard = true;
+std::string g_sticker_auto_tag_endpoint;
+std::string g_sticker_auto_tag_model;
 int g_english_mixed_input_min_chars = kEnglishMixedInputMinCharsDefault;
 int g_english_mixed_input_first_page_count = kEnglishMixedInputFirstPageCountDefault;
 // 整句候选来源与去重补位开关：词格、Google 和神经速度档默认开，神经效果档与去重补位默认关。
@@ -414,6 +416,8 @@ bool LoadImeConfig()
         g_floating_toolbar_items.stickers = tbl["general"]["floating_toolbar_stickers"].value_or(true);
         g_stickers_enabled = tbl["stickers"]["enabled"].value_or(true);
         g_sticker_restore_clipboard = tbl["stickers"]["restore_clipboard"].value_or(true);
+        g_sticker_auto_tag_endpoint = tbl["stickers"]["auto_tag_endpoint"].value_or(std::string());
+        g_sticker_auto_tag_model = tbl["stickers"]["auto_tag_model"].value_or(std::string());
         {
             const double scale = tbl["general"]["floating_toolbar_scale"].value_or(1.0);
             g_floating_toolbar_scale =

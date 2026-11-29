@@ -1,4 +1,4 @@
-// 表情包配置：总开关、上屏后恢复剪贴板，以及面板 / 快速回复快捷键。
+// 表情包配置：总开关、上屏后恢复剪贴板、自动打标签接口，以及面板 / 快速回复快捷键。
 #include "config/ime_config_internal.h"
 #include "engine/contracts/input_state_shortcuts.h"
 #include "engine/contracts/key_chord.h"
@@ -29,6 +29,32 @@ bool SetConfiguredStickerRestoreClipboard(bool enabled)
     if (!WriteConfiguredValue("stickers", "restore_clipboard", enabled ? "true" : "false"))
         return false;
     g_sticker_restore_clipboard = enabled;
+    return true;
+}
+
+const std::string &GetConfiguredStickerAutoTagEndpoint()
+{
+    return g_sticker_auto_tag_endpoint;
+}
+
+bool SetConfiguredStickerAutoTagEndpoint(const std::string &endpoint)
+{
+    if (!WriteConfiguredValue("stickers", "auto_tag_endpoint", EscapeTomlBasicString(endpoint)))
+        return false;
+    g_sticker_auto_tag_endpoint = endpoint;
+    return true;
+}
+
+const std::string &GetConfiguredStickerAutoTagModel()
+{
+    return g_sticker_auto_tag_model;
+}
+
+bool SetConfiguredStickerAutoTagModel(const std::string &model)
+{
+    if (!WriteConfiguredValue("stickers", "auto_tag_model", EscapeTomlBasicString(model)))
+        return false;
+    g_sticker_auto_tag_model = model;
     return true;
 }
 
