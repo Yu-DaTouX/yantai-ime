@@ -98,7 +98,6 @@ std::string g_english_senses_binding = "Ctrl+Shift+Enter";
 bool g_stickers_enabled = true;
 bool g_sticker_candidate_hint = true;
 bool g_sticker_restore_clipboard = true;
-std::string g_sticker_panel_binding = "Ctrl+Shift+KeyB";
 int g_english_mixed_input_min_chars = kEnglishMixedInputMinCharsDefault;
 int g_english_mixed_input_first_page_count = kEnglishMixedInputFirstPageCountDefault;
 // 整句候选来源与去重补位开关：词格、Google 和神经速度档默认开，神经效果档与去重补位默认关。
@@ -582,7 +581,6 @@ bool LoadImeConfig()
                 };
                 g_commit_english_binding = read_binding("commit_english", "Ctrl+Enter");
                 g_english_senses_binding = read_binding("english_senses", "Ctrl+Shift+Enter");
-                g_sticker_panel_binding = read_binding("sticker_panel", "Ctrl+Shift+KeyB");
             }
             for (std::size_t i = 0; i < g_input_state_shortcuts.size(); ++i)
             {

@@ -217,11 +217,9 @@ bool IsInputStateShortcutPath(const std::string &path)
     return InputStateShortcutIndex(path) < FanyImeInputStateShortcuts::Definitions.size();
 }
 
-// 快捷键页用同一个编辑器管表情面板这一项：它不在 engine 契约的 InputStateShortcuts 里（那一组是 TSF
-// 按键路由用的，生效由另一处实现），所以单独追加一条元数据，写入走 keybindings.sticker_panel。
 bool IsShortcutEditorPath(const std::string &path)
 {
-    return IsInputStateShortcutPath(path) || path == "keybindings.sticker_panel";
+    return IsInputStateShortcutPath(path);
 }
 
 nlohmann::json BuildInputStateShortcutMetadata()
@@ -250,17 +248,6 @@ nlohmann::json BuildInputStateShortcutMetadata()
     for (const auto &key : FanyImeKeyChord::NamedKeys)
         keys.push_back(
             nlohmann::json{{"code", std::string(key.name)}, {"vk", key.key}, {"label", std::string(key.label)}});
-    {
-        const std::string binding = GetConfiguredStickerPanelBinding();
-        FanyImeKeyChord::Binding parsed;
-        const bool valid = binding != FanyImeKeyChord::InvalidValue && FanyImeKeyChord::Parse(binding, parsed);
-        actions.push_back(nlohmann::json{{"key", std::string("sticker_panel")},
-                                         {"label", std::string("表情面板")},
-                                         {"editor", std::string("stickerPanelHotkey")},
-                                         {"defaultBinding", std::string("Ctrl+Shift+KeyB")},
-                                         {"binding", valid ? binding : std::string()},
-                                         {"problem", valid ? std::string() : std::string("快捷键格式无效")}});
-    }
     return {{"actions", std::move(actions)},
             {"reserved", std::move(reserved)},
             {"warnings", std::move(warnings)},
@@ -815,9 +802,6 @@ bool ApplyConfigUpdate(const json::object &data)
         return SetConfiguredCharacterSetShortcutEnabled(json::value_to<bool>(data.at("value")));
     if (path == "keybindings.commit_pinyin_shift_enter")
         return SetConfiguredPinyinCommitShortcutEnabled(json::value_to<bool>(data.at("value")));
-    if (path == "keybindings.sticker_panel")
-        return data.at("value").is_string() &&
-               SetConfiguredStickerPanelBinding(json::value_to<std::string>(data.at("value")));
     if (const std::size_t index = InputStateShortcutIndex(path); index < FanyImeInputStateShortcuts::Definitions.size())
         return data.at("value").is_string() &&
                SetConfiguredInputStateShortcut(index, json::value_to<std::string>(data.at("value")));

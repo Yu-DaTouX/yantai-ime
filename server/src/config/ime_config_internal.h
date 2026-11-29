@@ -157,7 +157,6 @@ extern std::string g_english_senses_binding;
 extern bool g_stickers_enabled;
 extern bool g_sticker_candidate_hint;
 extern bool g_sticker_restore_clipboard;
-extern std::string g_sticker_panel_binding;
 extern int g_english_mixed_input_min_chars;
 extern int g_english_mixed_input_first_page_count;
 extern bool g_assoc_sentence_wordlattice;
