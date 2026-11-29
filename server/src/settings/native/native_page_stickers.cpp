@@ -296,6 +296,11 @@ class ThumbnailGrid : public msimeui::Visual
         onSelect_ = std::move(handler);
     }
 
+    void SetEmptyText(std::wstring text)
+    {
+        emptyText_ = std::move(text);
+    }
+
     SizeF Measure(const SizeF &availableSize) override
     {
         const size_t columns = Columns(availableSize.width);
@@ -314,8 +319,8 @@ class ThumbnailGrid : public msimeui::Visual
     {
         if (items_.empty())
         {
-            DrawTextInRect(dr, L"还没有表情，先导入一个表情包。", CaptionStyle(),
-                           {bounds_.x, bounds_.y + 8.0f, bounds_.width, 24.0f}, CurrentPalette().textMuted);
+            DrawTextInRect(dr, emptyText_, CaptionStyle(), {bounds_.x, bounds_.y + 8.0f, bounds_.width, 24.0f},
+                           CurrentPalette().textMuted);
             return;
         }
         const Palette &p = CurrentPalette();
@@ -382,6 +387,7 @@ class ThumbnailGrid : public msimeui::Visual
 
   private:
     static constexpr size_t kNone = static_cast<size_t>(-1);
+    std::wstring emptyText_ = L"还没有表情，先导入一个表情包。";
 
     static size_t Columns(float width)
     {
@@ -962,6 +968,24 @@ void StickerPageState::RefreshGrid()
             selected_.reset();
     }
     auto grid = std::make_shared<ThumbnailGrid>();
+    if (!library->Packs().empty())
+    {
+        switch (filter_)
+        {
+        case stickers_page::GridFilter::Favorites:
+            grid->SetEmptyText(L"还没有收藏的表情。");
+            break;
+        case stickers_page::GridFilter::Recent:
+            grid->SetEmptyText(L"最近没有用过表情。");
+            break;
+        case stickers_page::GridFilter::Unconfirmed:
+            grid->SetEmptyText(L"没有待确认的标签。");
+            break;
+        default:
+            grid->SetEmptyText(L"这里没有表情。");
+            break;
+        }
+    }
     grid->SetItems(stickers_page::Collect(*library, filter_, pack_filter_id_, std::string(), kMaxGridItems), selected_);
     StickerPageState *raw = this;
     grid->SetOnSelect([raw](int64_t id) { raw->Select(id); });
@@ -1123,6 +1147,48 @@ VisualPtr BuildStickersPage(PageContext &context)
     switches->Add(padded(MakeRow(L"上屏后恢复剪贴板", L"粘贴表情后还原原来的剪贴板内容",
                                  BindToggle(context, "stickers.restore_clipboard"))));
 
+    page.AddSection(switches);
+
+    // ---- 快捷键 ----
+    {
+        auto shortcutBody = std::make_shared<Column>(0.0f);
+        shortcutBody->Add(MakeTitle(L"快捷键"));
+        const std::vector<ShortcutEditorRow> rows = {
+            {"stickerPanelHotkey", L"打开表情面板", L"Ctrl + Shift + B"},
+            {"stickerQuickSendHotkey", L"快速发送第一张", L"Ctrl + Shift + Q"}};
+        shortcutBody->Add(BuildInputStateShortcutEditorList(context, rows));
+        shortcutBody->Add(MakeDescription(L"快速发送只在候选窗出现笑脸时生效"));
+        page.AddSection(shortcutBody);
+    }
+
+    // ---- 表情包 ----
+    auto packBody = std::make_shared<Column>(0.0f);
+    auto packHeader = std::make_shared<Row>(10.0f);
+    packHeader->Add(MakeTitle(L"表情包"), 1.0f);
+    auto importFolder = std::make_shared<Button>(L"导入文件夹", ButtonKind::Neutral);
+    importFolder->SetOnClick([state, &context]() {
+        const auto folder = PickFolder(context.host.Hwnd());
+        if (folder)
+            StartImport(context, state, true, *folder, {});
+    });
+    packHeader->Add(importFolder);
+    auto importImages = std::make_shared<Button>(L"导入图片", ButtonKind::Primary);
+    importImages->SetOnClick([state, &context]() {
+        auto files = PickImages(context.host.Hwnd());
+        if (!files.empty())
+            StartImport(context, state, false, {}, std::move(files));
+    });
+    packHeader->Add(importImages);
+    packBody->Add(packHeader);
+    auto status = std::make_shared<Label>(L"", CaptionStyle(), TextRole::Muted);
+    packBody->Add(std::make_shared<Hideable>(status));
+    state->SetStatus(status);
+
+    auto packList = std::make_shared<msimeui::Container>();
+    packBody->Add(packList);
+    state->SetPackHost(packList);
+    page.AddSection(packBody);
+
     // ---- 自动打标签 ----
     {
         auto body = std::make_shared<Column>(0.0f);
@@ -1158,8 +1224,10 @@ VisualPtr BuildStickersPage(PageContext &context)
         fields->Add(field_block(L"接口地址（留空关闭）", endpoint));
         fields->Add(field_block(L"模型名（本地 llama-server 可留空）", model));
         fields->Add(field_block(L"API Key（留空不带 Authorization）", api_key));
+        fields->SetMargin({0.0f, 10.0f, 0.0f, 0.0f});
         body->Add(fields);
-        body->Add(MakeDescription(L"模型生成的标签需要你确认后才会提高权重；\n建议用本地 llama-server + Qwen3-VL-2B"));
+        body->Add(MakeDescription(
+            L"模型猜的情绪标签在「待确认」里确认后才参与打字联想；\n建议用本地 llama-server + Qwen3-VL-2B"));
 
         auto button = std::make_shared<Button>(L"为未标注的图生成标签", ButtonKind::Primary);
         auto status = std::make_shared<Label>(L"", CaptionStyle(), TextRole::Muted);
@@ -1274,49 +1342,6 @@ VisualPtr BuildStickersPage(PageContext &context)
             });
     }
 
-    // 开关放在自动打标签之后：这一节的输入框和按钮更高，先让用户看到本页的主要操作。
-    page.AddSection(switches);
-
-    // ---- 快捷键 ----
-    {
-        auto shortcutBody = std::make_shared<Column>(0.0f);
-        shortcutBody->Add(MakeTitle(L"快捷键"));
-        const std::vector<ShortcutEditorRow> rows = {
-            {"stickerPanelHotkey", L"打开表情面板", L"Ctrl + Shift + B"},
-            {"stickerQuickSendHotkey", L"快速发送第一张", L"Ctrl + Shift + Q"}};
-        shortcutBody->Add(BuildInputStateShortcutEditorList(context, rows));
-        shortcutBody->Add(MakeDescription(L"快速发送只在候选窗出现笑脸时生效"));
-        page.AddSection(shortcutBody);
-    }
-
-    // ---- 表情包 ----
-    auto packBody = std::make_shared<Column>(0.0f);
-    auto packHeader = std::make_shared<Row>(10.0f);
-    packHeader->Add(MakeTitle(L"表情包"), 1.0f);
-    auto importFolder = std::make_shared<Button>(L"导入文件夹", ButtonKind::Neutral);
-    importFolder->SetOnClick([state, &context]() {
-        const auto folder = PickFolder(context.host.Hwnd());
-        if (folder)
-            StartImport(context, state, true, *folder, {});
-    });
-    packHeader->Add(importFolder);
-    auto importImages = std::make_shared<Button>(L"导入图片", ButtonKind::Primary);
-    importImages->SetOnClick([state, &context]() {
-        auto files = PickImages(context.host.Hwnd());
-        if (!files.empty())
-            StartImport(context, state, false, {}, std::move(files));
-    });
-    packHeader->Add(importImages);
-    packBody->Add(packHeader);
-    auto status = std::make_shared<Label>(L"", CaptionStyle(), TextRole::Muted);
-    packBody->Add(std::make_shared<Hideable>(status));
-    state->SetStatus(status);
-
-    auto packList = std::make_shared<msimeui::Container>();
-    packBody->Add(packList);
-    state->SetPackHost(packList);
-    page.AddSection(packBody);
-
     // ---- 浏览 ----
     auto browseBody = std::make_shared<Column>(0.0f);
     auto tabs = std::make_shared<FilterTabs>();
@@ -1336,7 +1361,11 @@ VisualPtr BuildStickersPage(PageContext &context)
     gridHost->SetMargin({18.0f, 8.0f, 18.0f, 18.0f});
     browseBody->Add(gridHost);
     state->SetGridHost(gridHost);
-    tabs->SetOnSelect([state](stickers_page::GridFilter filter) { state->SetFilter(filter); });
+    tabs->SetOnSelect([state, weak_tabs = std::weak_ptr<FilterTabs>(tabs)](stickers_page::GridFilter filter) {
+        if (const auto held = weak_tabs.lock())
+            held->SetSelected(filter);
+        state->SetFilter(filter);
+    });
     page.AddSection(browseBody);
 
     // ---- 详情 ----
