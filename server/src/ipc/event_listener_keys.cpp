@@ -144,7 +144,7 @@ bool IsSelectionKey(UINT keycode)
 {
     if (keycode == VK_SPACE)
         return true;
-    if (keycode >= '0' && keycode <= '9')
+    if (FanyImeIpc::IsCandidateDigitKey(keycode))
     {
         const std::string raw = g_inputSession ? g_inputSession->get_pinyin_sequence_with_cases() : std::string{};
         // T 模式指定日期时间：接得上的数字是编码键；V 模式里的数字也是。
@@ -240,6 +240,14 @@ bool ApplyCompositionEditKey(UINT keycode, WCHAR wch, UINT modifiers_down, bool 
         {
             ++composition.caret_position;
         }
+        resegment_by_caret();
+        return true;
+    }
+
+    // Home / End: TSF moves its own caret to the same edge, as it does for plain Left / Right.
+    if (keycode == VK_HOME || keycode == VK_END)
+    {
+        composition.caret_position = keycode == VK_HOME ? 0 : raw.size();
         resegment_by_caret();
         return true;
     }
@@ -1032,12 +1040,14 @@ void HandleImeKey(uint64_t client_id, uint64_t activation_epoch, uint64_t reques
          !is_v_mode_shift_digit_selection &&
          IsCommitWithHighlightedCandidatePunctuationInCandidateMode(Global::Keycode, Global::Wch));
     const bool is_selection_key = IsSelectionKey(Global::Keycode);
-    // 移高亮的左右键不碰组合，交给下面的候选导航分支。
-    const bool is_composition_edit_key =
+    // 移高亮的左右键不碰组合，交给下面的候选导航分支。Home / End 把光标移到串首 / 串尾。
+    const bool is_caret_move_key =
         ((Global::Keycode == VK_LEFT || Global::Keycode == VK_RIGHT) && !arrow_moves_selection) ||
-        Global::Keycode == VK_BACK || Global::Keycode == VK_DELETE ||
-        (Global::Keycode >= 'A' && Global::Keycode <= 'Z') || is_manual_pinyin_separator || is_date_time_input_key ||
-        is_v_mode_input_key;
+        Global::Keycode == VK_HOME || Global::Keycode == VK_END;
+    const bool is_composition_edit_key = is_caret_move_key || Global::Keycode == VK_BACK ||
+                                         Global::Keycode == VK_DELETE ||
+                                         (Global::Keycode >= 'A' && Global::Keycode <= 'Z') ||
+                                         is_manual_pinyin_separator || is_date_time_input_key || is_v_mode_input_key;
     const bool should_forward_key_to_session = !is_commit_with_highlighted_candidate_punctuation && !is_selection_key &&
                                                !is_paging_key && !is_composition_edit_key;
 
@@ -1276,8 +1286,7 @@ void HandleImeKey(uint64_t client_id, uint64_t activation_epoch, uint64_t reques
             }
         }
     }
-    else if (IsUiLessMode() && is_composition_edit_key && Global::Keycode != VK_LEFT && Global::Keycode != VK_RIGHT &&
-             Global::Keycode != VK_BACK)
+    else if (IsUiLessMode() && is_composition_edit_key && !is_caret_move_key && Global::Keycode != VK_BACK)
     {
         ScopedKeyStage prepare_edit_uiless{client_id, activation_epoch, request_id, L"handle-candidates"};
         PrepareCandidateList(client_id, activation_epoch);
@@ -1295,14 +1304,14 @@ void HandleImeKey(uint64_t client_id, uint64_t activation_epoch, uint64_t reques
     //
     /* VK_SPACE, Digits (T-mode digits that extend a date/time are input) */
     if (Global::Keycode == VK_SPACE ||
-        (!is_date_time_input_key && !is_v_mode_input_key && Global::Keycode > '0' && Global::Keycode <= '9'))
+        (!is_date_time_input_key && !is_v_mode_input_key && FanyImeIpc::IsCandidateDigitKey(Global::Keycode)))
     {
         ScopedKeyStage select_space_digit{client_id, activation_epoch, request_id, L"handle-selection"};
         ProcessSelectionKey(Global::Keycode, client_id, activation_epoch);
         select_space_digit.Stop();
         SendCurrentDataToClient(client_id, activation_epoch, request_id);
     }
-    else if ((Global::Keycode == VK_LEFT || Global::Keycode == VK_RIGHT) && !arrow_moves_selection)
+    else if (is_caret_move_key)
     {
         if (IsUiLessMode())
         {

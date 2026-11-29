@@ -236,6 +236,10 @@ std::string BuildCurrentCandidatePage()
 
     int maxCount = 0;
     std::string candidate_string;
+    bool fuzzy_pinyin_hint_shown = false;
+    // fork 已删除双拼：模糊音提示一律按全拼预编辑串分段。
+    const std::string typed_pinyin = g_inputSession->get_pinyin_segmentation();
+    const auto typed_pinyin_segments = quanpin::split_segments(typed_pinyin);
     for (int i = 0; i < loop; i++)
     {
         const auto &item = ui.items[start + i];
@@ -255,6 +259,11 @@ std::string BuildCurrentCandidatePage()
             // pinned-position lookups read item.word / page_words and must never see
             // the marker suffix.
             view.text += "*";
+        }
+        if (item.fuzzy && ApplyFuzzyPinyinHint(view, !fuzzy_pinyin_hint_shown, typed_pinyin_segments,
+                                               quanpin::split_segments(FuzzyPinyinDisplayReading(item))))
+        {
+            fuzzy_pinyin_hint_shown = true;
         }
         if (radical_mode)
         {
@@ -511,6 +520,8 @@ FanyImeIpc::EnglishPlacement CurrentEnglishPlacement(const std::vector<WordItem>
         return placement;
     placement.input = EnglishInputKey();
     placement.require_exact = g_inputSession->reads_as_pinyin();
+    // 完整拼音输入的整句是正常候选，只有简拼/不完整输入才把猜出来的整句藏掉。
+    placement.hide_guessed_sentences = !g_inputSession->is_all_complete_pure_pinyin();
     // 调频关闭时不用学到的槽位，英文回到默认位置。
     if (GetConfiguredFrequencyAdjustment().mode != "disabled")
     {

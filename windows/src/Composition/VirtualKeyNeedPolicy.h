@@ -186,6 +186,14 @@ inline BOOL Classify(const Context &context, _Out_opt_ _KEYSTROKE_STATE *pKeySta
         return TRUE;
     }
 
+    // Home / End jump the caret to the edges of the spelling, same as Left / Right in every candidate mode.
+    if ((context.composing || context.candidateMode != CANDIDATE_NONE) &&
+        (context.virtualKey == VK_HOME || context.virtualKey == VK_END))
+    {
+        SetState(pKeyState, CATEGORY_COMPOSING, context.virtualKey == VK_HOME ? FUNCTION_MOVE_HOME : FUNCTION_MOVE_END);
+        return TRUE;
+    }
+
     if (CommitsHighlightedCandidatePunctuation(context.virtualKey, context.characterCommitsHighlightedCandidate,
                                                context.candidateMode))
     {

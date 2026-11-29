@@ -48,19 +48,6 @@ D2D1_COLOR_F ColorFromRgb(UINT rgb, float alpha = 1.0f)
     return D2D1::ColorF(((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, alpha);
 }
 
-// 系统「透明效果」（设置 → 个性化 → 颜色）。关掉时亚克力退回不透明底色；读不到时按开启处理。
-bool SystemTransparencyEnabled()
-{
-    DWORD value = 1;
-    DWORD size = sizeof(value);
-    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                     L"EnableTransparency", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS)
-    {
-        return true;
-    }
-    return value != 0;
-}
-
 // Same reserve as the candidate card shadow: about 2σ of the shadow below,
 // biased to the lower right like the shadow is.
 constexpr float kShadowPadLeft = 16.0f;
@@ -589,12 +576,15 @@ struct FloatingToolbarPresenter::Impl
     std::string handleStyle = "bar";
     std::string dividerStyle = "full";
     bool dividerAfterStatus = false;
-    bool backdropActive = false;
-    bool backdropUnavailable = false;
     bool light = false;
     bool shadow = false;
     float cardHeightDip = 0.0f;
     float opacity = 1.0f;
+    // 皮肤 candidate_window.backdrop 要亚克力或云母、系统开着透明效果时，条形工具栏的卡片下面垫一层系统材质
+    // （DeviceResources 的 backdrop composition），色调由合成层画，卡片底色留空。图片模式不垫。
+    bool backdropActive = false;
+    // 建不起 Windows.UI.Composition（系统太旧）：本次运行不再尝试，退回不透明底色。
+    bool backdropUnavailable = false;
     int cnEn = 1;
     int doubleSingleByte = 0;
     int punctuation = 1;

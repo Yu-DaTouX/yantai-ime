@@ -390,7 +390,7 @@ add_dependencies(${PROJECT_NAME} Dictionaries)
 target_link_libraries(${PROJECT_NAME} PRIVATE winhttp)
 target_link_libraries(${PROJECT_NAME} PRIVATE CURL::libcurl)
 target_link_libraries(${PROJECT_NAME} PRIVATE ZLIB::ZLIB)
-target_link_libraries(${PROJECT_NAME} PRIVATE d2d1 dwrite dwmapi shell32 shcore ole32 oleaut32 oleacc bcrypt windowscodecs)
+target_link_libraries(${PROJECT_NAME} PRIVATE d2d1 dwrite dwmapi shell32 shcore ole32 oleaut32 oleacc bcrypt windowscodecs wintrust crypt32)
 target_link_libraries(${PROJECT_NAME} PRIVATE oleaut32)
 
 # The helper executables below already build at /W4. The server itself -- the process that owns
@@ -471,6 +471,8 @@ add_executable(${SETTINGS_EXECUTABLE_NAME} WIN32
     "./src/settings/native/native_settings_pages.h"
     "./src/settings/native/native_settings_search.cpp"
     "./src/settings/native/native_settings_search.h"
+    "./src/settings/native/native_settings_search_field.cpp"
+    "./src/settings/native/native_settings_search_field.h"
     "./src/settings/native/native_settings_pill.cpp"
     "./src/settings/native/native_settings_pill.h"
     "./src/settings/native/native_settings_theme.cpp"
@@ -568,6 +570,8 @@ target_link_libraries(${SETTINGS_EXECUTABLE_NAME} PRIVATE
     CURL::libcurl
     ZLIB::ZLIB
     bcrypt
+    wintrust
+    crypt32
     winhttp
     dwmapi
     dcomp

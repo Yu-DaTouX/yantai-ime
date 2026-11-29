@@ -80,6 +80,8 @@ class IInputSession
 
     virtual int store_user_phrase(std::string pinyin, std::string word) = 0;
     virtual int store_user_phrase_from_canonical_pinyin(std::string pinyin, std::string word) = 0;
+    // remove_candidate 没有出错时的返回值（引擎各词库的 OK）。单字母输入不删、词库删除失败都返回 -1。
+    static constexpr int kRemoveCandidateSucceeded = 0;
     virtual int remove_candidate(std::string pinyin, std::string word, SchemeType scheme) = 0;
     virtual int cache_dynamic_candidate(const std::string &pinyin, const std::string &word, CandidateSource source) = 0;
     virtual SelectionTransition advance_composition_after_selection(const std::string &selected_pinyin,

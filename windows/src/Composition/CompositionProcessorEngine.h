@@ -59,6 +59,8 @@ class CCompositionProcessorEngine
     BOOL RemoveVirtualKeyAtCaret();
     void PurgeVirtualKey();
     BOOL MoveCaret(int offset);
+    // Home / End: move the caret to the start / end of the spelling.
+    void MoveCaretToEdge(bool toEnd);
     DWORD_PTR GetCaretPosition() const
     {
         return _caretPosition;

@@ -11,6 +11,7 @@
 #include "KeyRepeatGuard.h"
 #include "ModifierState.h"
 #include "CapsLockInputPolicy.h"
+#include "Composition/CandidateDigitPolicy.h"
 #include "CaretAnchorPolicy.h"
 #include "Compartment.h"
 #include "MetasequoiaIMEBaseStructure.h"
@@ -168,6 +169,12 @@ void ApplyDeferredKeyState(DeferredShadowState &shadow, const _KEYSTROKE_STATE &
         {
             ++shadow.caret;
         }
+        break;
+    case FUNCTION_MOVE_HOME:
+        shadow.caret = 0;
+        break;
+    case FUNCTION_MOVE_END:
+        shadow.caret = shadow.rawInput.size();
         break;
     case FUNCTION_FINALIZE_TEXTSTORE:
     case FUNCTION_FINALIZE_CANDIDATELIST:
@@ -585,9 +592,9 @@ bool CMetasequoiaIME::_ClassifyDeferredKeyDown(_In_ ITfContext *pContext, WPARAM
                                                        ? FUNCTION_MOVE_RIGHT_CANDIDATE
                                                        : FUNCTION_MOVE_RIGHT);
         case VK_HOME:
-            return setKeyState(CATEGORY_CANDIDATE, FUNCTION_MOVE_PAGE_TOP);
+            return setKeyState(CATEGORY_COMPOSING, FUNCTION_MOVE_HOME);
         case VK_END:
-            return setKeyState(CATEGORY_CANDIDATE, FUNCTION_MOVE_PAGE_BOTTOM);
+            return setKeyState(CATEGORY_COMPOSING, FUNCTION_MOVE_END);
         case VK_OEM_MINUS:
         case VK_OEM_PLUS:
             return setKeyState(CATEGORY_CANDIDATE, FUNCTION_SERVER_CANDIDATE_KEY);
@@ -605,7 +612,20 @@ bool CMetasequoiaIME::_ClassifyDeferredKeyDown(_In_ ITfContext *pContext, WPARAM
             break;
         }
 
-        if (*classifiedCode >= L'1' && *classifiedCode <= L'9')
+        // Same order as the sync classifier: V-mode Shift+1..9 selects, then a
+        // highlighted-candidate punctuation such as Shift+0 ')' commits with
+        // punctuation, and only then does the digit key code select. Checking the
+        // key code first would turn Shift+digit punctuation into number selection.
+        const bool vModeShiftDigitSelection =
+            (capturedModifiers & 0b00000001) != 0 && *classifiedCode >= L'1' && *classifiedCode <= L'9' &&
+            FanyImeVModeInput::IsComposition(shadow.rawInput.data(), shadow.rawInput.size(),
+                                             Global::VModeTrigger.load(std::memory_order_relaxed));
+        if (!vModeShiftDigitSelection && shadow.candidateActive && *classifiedWch != L'\0' &&
+            Global::CommitWithHighlightedCandPunc.count(*classifiedWch) > 0)
+        {
+            return setKeyState(CATEGORY_COMPOSING, FUNCTION_PUNCTUATION);
+        }
+        if (IsCandidateDigitKey(*classifiedCode))
         {
             return setKeyState(CATEGORY_CANDIDATE, FUNCTION_SELECT_BY_NUMBER);
         }

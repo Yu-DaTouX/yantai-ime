@@ -906,9 +906,10 @@ VisualPtr BuildInputPage(PageContext &context)
         auto initialList = OptionList(initials);
         auto finalList = OptionList(finals);
         s->fuzzyRules = {std::make_shared<Dimmable>(initialList), std::make_shared<Dimmable>(finalList)};
-        auto details = Col({Description(L"两个读音互相匹配，如 zhang 也能命中 zang", 0.0f),
-                            Padded(MakeSubTitle(L"声母"), {0.0f, 2.0f, 0.0f, 2.0f}), s->fuzzyRules[0],
-                            Padded(MakeSubTitle(L"韵母"), {0.0f, 2.0f, 0.0f, 2.0f}), s->fuzzyRules[1]});
+        auto details =
+            Col({Description(L"两个读音互相匹配，如 zhang 也能命中 zang；仅在读音不同的字后显示正确拼写", 0.0f),
+                 Padded(MakeSubTitle(L"声母"), {0.0f, 2.0f, 0.0f, 2.0f}), s->fuzzyRules[0],
+                 Padded(MakeSubTitle(L"韵母"), {0.0f, 2.0f, 0.0f, 2.0f}), s->fuzzyRules[1]});
         auto section = MakeToggleSection(L"模糊音", details);
         page.AddSection(Col({std::make_shared<SettingRow>(section.expander, master), section.details}));
     }
