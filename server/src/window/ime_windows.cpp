@@ -567,21 +567,23 @@ LRESULT CALLBACK WndProcStickerWindow(HWND hwnd, UINT message, WPARAM wParam, LP
         const int group = StickerPanelPresenter::Instance().HitTestGroup(point);
         if (group >= 0)
         {
-            FanyNamedPipe::SwitchStickerPanelGroup(group);
+            FanyNamedPipe::EnqueueStickerPanelUiAction(FanyNamedPipe::StickerPanelUiAction::SwitchGroup, group);
             return 0;
         }
         const int index = StickerPanelPresenter::Instance().HitTestItem(point);
         if (index >= 0)
-            FanyNamedPipe::CommitStickerPanelItem(index);
+            FanyNamedPipe::EnqueueStickerPanelUiAction(FanyNamedPipe::StickerPanelUiAction::Commit, index);
         return 0;
     }
     case WM_MOUSEWHEEL:
         // 滚轮切分组：一格一格往前/往后，到头绕回。
-        FanyNamedPipe::StepStickerPanelGroup(GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? -1 : 1);
+        FanyNamedPipe::EnqueueStickerPanelUiAction(FanyNamedPipe::StickerPanelUiAction::StepGroup,
+                                                   GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? -1 : 1);
         return 0;
     case WM_MOUSEHWHEEL:
         // 触控板的横向滚动同样切分组，往右是下一个。
-        FanyNamedPipe::StepStickerPanelGroup(GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? 1 : -1);
+        FanyNamedPipe::EnqueueStickerPanelUiAction(FanyNamedPipe::StickerPanelUiAction::StepGroup,
+                                                   GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? 1 : -1);
         return 0;
     case WM_RBUTTONUP: {
         POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
@@ -593,10 +595,12 @@ LRESULT CALLBACK WndProcStickerWindow(HWND hwnd, UINT message, WPARAM wParam, LP
         return 0;
     }
     case WM_BLOCK_STICKER_ITEM:
-        FanyNamedPipe::BlockStickerPanelItem(static_cast<int>(wParam) - 1);
+        FanyNamedPipe::EnqueueStickerPanelUiAction(FanyNamedPipe::StickerPanelUiAction::Block,
+                                                   static_cast<int>(wParam) - 1);
         return 0;
     case WM_FAVORITE_STICKER_ITEM:
-        FanyNamedPipe::ToggleStickerPanelFavorite(static_cast<int>(wParam) - 1);
+        FanyNamedPipe::EnqueueStickerPanelUiAction(FanyNamedPipe::StickerPanelUiAction::Favorite,
+                                                   static_cast<int>(wParam) - 1);
         return 0;
     default:
         break;

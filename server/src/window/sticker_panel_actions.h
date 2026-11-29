@@ -21,4 +21,17 @@ void SwitchStickerPanelGroup(int group);
 void StepStickerPanelGroup(int delta);
 // 候选窗隐藏/关闭时面板一起收起，并通知 TSF 恢复面板键本来的去向。
 void CloseStickerPanel();
+
+// 窗口线程（面板与候选窗的窗口过程）不能直接调上面这些：面板状态和候选状态归任务线程，
+// 按键也在那里改它们，两边同时动会读写冲突。窗口过程一律经这个入口排队。
+enum class StickerPanelUiAction
+{
+    Commit,
+    Block,
+    Favorite,
+    SwitchGroup,
+    StepGroup,
+    Close,
+};
+void EnqueueStickerPanelUiAction(StickerPanelUiAction action, int arg = 0);
 } // namespace FanyNamedPipe

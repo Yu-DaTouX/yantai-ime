@@ -14,6 +14,7 @@
 #include "ipc/candidate_ui_owner.h"
 #include "ipc/candidate_text_boundary.h"
 #include "ipc/input_key_policy.h"
+#include "window/sticker_panel_actions.h"
 #include "defines/defines.h"
 #include "defines/globals.h"
 #include "utils/common_utils.h"
@@ -163,7 +164,11 @@ struct Task
     int fixed_position = 0;
     int page_steps = 0;
     bool toolbar_from_ime_enabled = false;
+    StickerPanelUiAction sticker_action = StickerPanelUiAction::Close;
+    int sticker_arg = 0;
 };
+
+void RunStickerPanelUiAction(StickerPanelUiAction action, int arg);
 
 // 排队延迟与按键分段共用高精度时钟。零值表示该任务没有记录入队时间。
 double QueueWaitMilliseconds(const Task &task)
@@ -723,6 +728,11 @@ void WorkerThread()
 
         case TaskType::ToggleStickerPanel: {
             ToggleStickerPanel();
+            break;
+        }
+
+        case TaskType::StickerPanelAction: {
+            RunStickerPanelUiAction(task.sticker_action, task.sticker_arg);
             break;
         }
 
@@ -1704,6 +1714,50 @@ void EnqueueToolbarLanguageToggleTask(bool from_ime_enabled)
         Task task;
         task.type = TaskType::ToolbarLanguageToggle;
         task.toolbar_from_ime_enabled = from_ime_enabled;
+        PushTaskLocked(std::move(task));
+    }
+    pipe_queueCv.notify_one();
+}
+
+void RunStickerPanelUiAction(StickerPanelUiAction action, int arg)
+{
+    switch (action)
+    {
+    case StickerPanelUiAction::Commit:
+        CommitStickerPanelItem(arg);
+        break;
+    case StickerPanelUiAction::Block:
+        BlockStickerPanelItem(arg);
+        break;
+    case StickerPanelUiAction::Favorite:
+        ToggleStickerPanelFavorite(arg);
+        break;
+    case StickerPanelUiAction::SwitchGroup:
+        SwitchStickerPanelGroup(arg);
+        break;
+    case StickerPanelUiAction::StepGroup:
+        StepStickerPanelGroup(arg);
+        break;
+    case StickerPanelUiAction::Close:
+        CloseStickerPanel();
+        break;
+    }
+}
+
+void EnqueueStickerPanelUiAction(StickerPanelUiAction action, int arg)
+{
+    if (!pipe_running)
+    {
+        // 任务线程没在跑就没有并发的一方，直接做（主要是候选窗隐藏时顺手收起面板）。
+        RunStickerPanelUiAction(action, arg);
+        return;
+    }
+    {
+        std::lock_guard lock(queueMutex);
+        Task task;
+        task.type = TaskType::StickerPanelAction;
+        task.sticker_action = action;
+        task.sticker_arg = arg;
         PushTaskLocked(std::move(task));
     }
     pipe_queueCv.notify_one();

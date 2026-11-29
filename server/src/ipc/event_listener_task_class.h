@@ -46,6 +46,7 @@ enum class TaskType
     ApplyRescoredOrder,
     RefreshWithEnrichment,
     ToggleStickerPanel,
+    StickerPanelAction,
 };
 
 // The worker keeps FIFO order within each class.
