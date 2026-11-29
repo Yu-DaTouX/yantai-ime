@@ -322,7 +322,9 @@ void CloseStickerPanel();
 void CommitStickerPanelItem(int index);
 // 面板打开时的按键。返回 true 表示这颗键归面板并已处理（调用方回 NavigationIgnored）。
 bool HandleStickerPanelKey(unsigned keycode, wchar_t wch);
-// 缩略图右键菜单：「这个词别再出这张」与收藏/取消收藏。
-void ShowStickerPanelContextMenu(int index, POINT screen_point);
+// 缩略图右键菜单：「这个词别再出这张」与收藏/取消收藏。菜单本身是 Direct2D 的 popup，
+// 面板窗口过程只把点击结果传回到这里。
+void BlockStickerPanelItem(int index);
+void ToggleStickerPanelFavorite(int index);
 bool SendCurrentDataToClient(uint64_t client_id, uint64_t activation_epoch, uint64_t request_id);
 } // namespace FanyNamedPipe

@@ -41,6 +41,8 @@ class StickerPanelPresenter
     bool IsVisible() const;
     // 按下鼠标的那一项（0 起），没有时返回 -1；仅在面板显示期间有效。
     int HitTestItem(POINT screen_point) const;
+    // 缩略图右键菜单（Direct2D）：贴点击处弹出，菜单项由宿主窗口过程转发给任务层。
+    void ShowItemMenu(int index, POINT client_point);
     void Show(const stickers::StickerPanelView &view);
     void Hide();
     void Present();
@@ -55,6 +57,7 @@ class StickerPanelPresenter
     void RebuildScene();
     void ApplyPalette();
     void PlaceAndShow();
+    void CloseContextMenu(bool restore_host);
     RECT PreferredRect(int width_px, int height_px) const;
 
     struct Impl;

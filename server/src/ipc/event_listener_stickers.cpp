@@ -51,6 +51,18 @@ size_t PageStart()
     return static_cast<size_t>(g_panel.page) * FanyImeIpc::kStickerPanelPageSize;
 }
 
+// 本页第 index 张（0 起）；越界或面板关着时返回 false。
+bool ResolvePanelSticker(int index, stickers::Sticker &sticker)
+{
+    if (!g_panel.active || index < 0)
+        return false;
+    const size_t item = PageStart() + static_cast<size_t>(index);
+    if (item >= g_panel.items.size() || item >= PageStart() + FanyImeIpc::kStickerPanelPageSize)
+        return false;
+    sticker = g_panel.items[item].sticker;
+    return true;
+}
+
 // 「最近 / 收藏 / 全部」页签只排出图，没有打分：score 为 0，面板不显示召回理由。
 void AppendSticker(stickers::Sticker sticker)
 {
@@ -249,36 +261,25 @@ bool HandleStickerPanelKey(unsigned keycode, wchar_t wch)
     return true;
 }
 
-// 右键菜单：「这个词别再出这张」与收藏/取消收藏。菜单项的返回值直接对应这两件事。
-void ShowStickerPanelContextMenu(int index, POINT screen_point)
+// 右键菜单的两个动作。菜单本身由 StickerPanelPresenter 以 Direct2D popup 弹出；
+// 点中后由面板窗口过程把本页第几张转回来，这里改库并刷新面板。
+void BlockStickerPanelItem(int index)
 {
-    if (!g_panel.active)
+    stickers::Sticker sticker;
+    if (!ResolvePanelSticker(index, sticker))
         return;
-    const size_t item = PageStart() + static_cast<size_t>(index);
-    if (index < 0 || item >= g_panel.items.size())
+    (void)stickers::StickerLibrary::Shared().Block(g_panel.term, sticker.id);
+    LoadPanelItems();
+    PushPanelView();
+}
+
+void ToggleStickerPanelFavorite(int index)
+{
+    stickers::Sticker sticker;
+    if (!ResolvePanelSticker(index, sticker))
         return;
-    const stickers::Sticker sticker = g_panel.items[item].sticker;
-    HMENU menu = CreatePopupMenu();
-    if (!menu)
-        return;
-    const UINT blockCommand = 1;
-    const UINT favoriteCommand = 2;
-    AppendMenuW(menu, MF_STRING, blockCommand, L"这个词别再出这张");
-    AppendMenuW(menu, MF_STRING, favoriteCommand, sticker.favorite ? L"取消收藏" : L"收藏");
-    const UINT command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, screen_point.x,
-                                        screen_point.y, 0, ::global_hwnd, nullptr);
-    DestroyMenu(menu);
-    if (command == blockCommand)
-    {
-        (void)stickers::StickerLibrary::Shared().Block(g_panel.term, sticker.id);
-        LoadPanelItems();
-        PushPanelView();
-    }
-    else if (command == favoriteCommand)
-    {
-        (void)stickers::StickerLibrary::Shared().SetFavorite(sticker.id, !sticker.favorite);
-        LoadPanelItems();
-        PushPanelView();
-    }
+    (void)stickers::StickerLibrary::Shared().SetFavorite(sticker.id, !sticker.favorite);
+    LoadPanelItems();
+    PushPanelView();
 }
 } // namespace FanyNamedPipe

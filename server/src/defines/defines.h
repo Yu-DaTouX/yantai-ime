@@ -40,6 +40,9 @@ inline const UINT WM_COMMIT_CANDIDATE_AT = WM_USER + 126;
 inline const UINT WM_EXPAND_CANDIDATES = WM_USER + 127;
 // 候选窗自己投递给自己：切换卷轴展开面板。放到消息队列里做，免得在鼠标分发途中改场景。
 inline const UINT WM_TOGGLE_CANDIDATE_EXPAND = WM_USER + 128;
+// 表情面板右键菜单：「这个词别再出这张」与收藏/取消收藏。wParam 是本页第几张（1 起）。
+inline const UINT WM_BLOCK_STICKER_ITEM = WM_USER + 129;
+inline const UINT WM_FAVORITE_STICKER_ITEM = WM_USER + 130;
 
 // wParam of WM_PAGE_CANDIDATE / WM_PAGE_CANDIDATE_ARROW; lParam carries how many pages to move.
 inline constexpr WPARAM CANDIDATE_PAGE_PREVIOUS = 0;

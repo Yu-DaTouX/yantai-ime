@@ -11,8 +11,11 @@ namespace FanyNamedPipe
 bool IsStickerPanelActive();
 // 面板打开时按 1–8：index 从 0 起，对应本页第几张。
 void CommitStickerPanelItem(int index);
-// 缩略图右键菜单：「这个词别再出这张」与收藏/取消收藏。
-void ShowStickerPanelContextMenu(int index, POINT screen_point);
+// 缩略图右键菜单（Direct2D）：面板只负责弹菜单，菜单项回到这里改库。菜单项「这个词别再出这张」
+// 与收藏/取消收藏各走一个入口，后台不依赖菜单控件。
+// index 从 0 起，对应本页第几张。
+void BlockStickerPanelItem(int index);
+void ToggleStickerPanelFavorite(int index);
 // 候选窗隐藏/关闭时面板一起收起，并通知 TSF 恢复面板键本来的去向。
 void CloseStickerPanel();
 } // namespace FanyNamedPipe
