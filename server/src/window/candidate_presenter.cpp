@@ -18,8 +18,8 @@
 #include "window/small_windows.h"
 #include "window/candidate_skin_palette.h"
 #include "window/candidate_skin_scene.h"
-#include "window/candidate_view_model.h"
 #include "window/candidate_skin_tokens.h"
+#include "window/candidate_view_model.h"
 #include "window/candidate_wheel_paging.h"
 #include "window/ime_windows.h"
 

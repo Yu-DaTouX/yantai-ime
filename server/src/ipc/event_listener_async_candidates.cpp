@@ -277,7 +277,7 @@ void ApplyMixedCandidates(MixedCandidates::Result result, const std::string &inp
     // 全被去重掉、列表也没少东西时，屏幕上的那页就是对的，不必重画；只有表情角标变了也要重画一次。
     if (!changed && items.size() == size_before)
     {
-        if (sticker_hint_changed)
+        if (sticker_hint_changed && !items.empty())
             RefreshCandidatePageUi(true);
         return;
     }
