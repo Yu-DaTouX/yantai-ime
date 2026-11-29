@@ -19,7 +19,6 @@
 #include "window/candidate_skin_palette.h"
 #include "window/candidate_skin_scene.h"
 #include "window/candidate_skin_tokens.h"
-#include "window/candidate_view_model.h"
 #include "window/candidate_wheel_paging.h"
 #include "window/ime_windows.h"
 
@@ -131,8 +130,6 @@ struct CandidatePresenter::Impl
     std::shared_ptr<msimeui::TextBlock> header;
     // 候选条下面那行英文。
     std::shared_ptr<CandidateEnglishLine> englishLine;
-    // 卡片右上角的「表情 N」角标。
-    std::shared_ptr<CandidateStickerHint> stickerHint;
     std::shared_ptr<msimeui::CandidateList> list;
     // 皮肤关掉翻页箭头时为空。
     std::shared_ptr<msimeui::PagerArrows> pager;
@@ -225,7 +222,6 @@ void CandidatePresenter::RebuildScene()
     impl_->preedit = impl_->scene.Preedit();
     impl_->header = impl_->scene.Header();
     impl_->englishLine = impl_->scene.EnglishLine();
-    impl_->stickerHint = impl_->scene.StickerHint();
     impl_->list = impl_->scene.List();
     impl_->pager = impl_->scene.Pager();
     impl_->expandToggle = impl_->scene.ExpandToggle();
@@ -355,11 +351,6 @@ std::uint64_t CandidatePresenter::FillItemsFromUi()
     {
         impl_->englishLine->SetLineVisible(page->english_line_visible);
         impl_->englishLine->SetContent(page->english_line_word, page->english_line_pos, page->english_line_hint);
-    }
-    // 表情角标：只显示数字，开关与命中数已经由 Server 在快照里求好值；数量变了就随这一帧刷新。
-    if (impl_->stickerHint)
-    {
-        impl_->stickerHint->SetText(StickerCandidateHintText(page->sticker_hint_count));
     }
     if (impl_->header)
     {

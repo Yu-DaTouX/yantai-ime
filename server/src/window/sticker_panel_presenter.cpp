@@ -226,7 +226,7 @@ void StickerPanelPresenter::RebuildScene()
         badge->SetHeight(16.0f);
         content->AddChildAt(badge, x + 2.0f, y + 2.0f);
         auto number = std::make_shared<msimeui::TextBlock>(entry.label, kNumberFontSize, WithAlpha(impl_->text, 0.85f));
-        number->SetHorizontalAlignment(msimeui::HorizontalAlignment::Center);
+        number->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         number->SetWidth(16.0f);
         number->SetHeight(16.0f);
         content->AddChildAt(number, x + 2.0f, y + 2.0f);

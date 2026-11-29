@@ -310,7 +310,8 @@ TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
     {
         const auto parsed = toml::parse(shipped);
         REQUIRE(parsed["stickers"]["enabled"].value_or(false));
-        REQUIRE(parsed["stickers"]["candidate_hint"].value_or(false));
+        // 候选窗角标已去掉，模板里不再有这个键（升级时会把旧值丢掉）。
+        REQUIRE(!parsed["stickers"]["candidate_hint"]);
         REQUIRE(parsed["stickers"]["restore_clipboard"].value_or(false));
         REQUIRE_EQ(parsed["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Shift+KeyB"));
         REQUIRE(parsed["general"]["floating_toolbar_stickers"].value_or(false));
@@ -322,7 +323,7 @@ TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
     {
         const auto upgraded = toml::parse(MergeConfigIntoTemplate(installed, legacy, baseline));
         REQUIRE(upgraded["stickers"]["enabled"].value_or(false));
-        REQUIRE(upgraded["stickers"]["candidate_hint"].value_or(false));
+        REQUIRE(!upgraded["stickers"]["candidate_hint"]);
         REQUIRE(upgraded["stickers"]["restore_clipboard"].value_or(false));
         REQUIRE(upgraded["general"]["floating_toolbar_stickers"].value_or(false));
         REQUIRE_EQ(upgraded["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Shift+KeyB"));
@@ -337,7 +338,7 @@ TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
     {
         const auto merged = toml::parse(MergeConfigIntoTemplate(installed, configured, baseline));
         REQUIRE(!merged["stickers"]["enabled"].value_or(true));
-        REQUIRE(!merged["stickers"]["candidate_hint"].value_or(true));
+        REQUIRE(!merged["stickers"]["candidate_hint"]);
         REQUIRE(!merged["stickers"]["restore_clipboard"].value_or(true));
         REQUIRE(!merged["general"]["floating_toolbar_stickers"].value_or(true));
         REQUIRE_EQ(merged["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Alt+KeyS"));

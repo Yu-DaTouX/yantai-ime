@@ -168,20 +168,3 @@ TEST_CASE(fixed_position_candidates_get_pin_badge_visible_in_both_backends)
     REQUIRE(plain.badge.empty());
     REQUIRE_EQ(CandidateViewHtml(plain), std::string("世界"));
 }
-
-TEST_CASE(sticker_candidate_hint_shows_only_when_enabled_and_matched)
-{
-    // 两个开关、命中数三样都成立才显示；任一关闭或 0 命中都不画角标。
-    REQUIRE_EQ(StickerCandidateHintCount(true, true, 3), 3);
-    REQUIRE_EQ(StickerCandidateHintCount(true, false, 3), 0);
-    REQUIRE_EQ(StickerCandidateHintCount(false, true, 3), 0);
-    REQUIRE_EQ(StickerCandidateHintCount(true, true, 0), 0);
-    REQUIRE_EQ(StickerCandidateHintCount(true, true, -2), 0);
-}
-
-TEST_CASE(sticker_candidate_hint_text_puts_count_after_the_label)
-{
-    REQUIRE_EQ(StickerCandidateHintText(1), std::wstring(L"表情 1"));
-    REQUIRE_EQ(StickerCandidateHintText(12), std::wstring(L"表情 12"));
-    REQUIRE_EQ(StickerCandidateHintText(0), std::wstring());
-}

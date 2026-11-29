@@ -115,18 +115,6 @@ inline void ApplyFixedPositionBadge(CandidateViewItem &view, bool show, const st
         view.badge += " \xF0\x9F\x93\x8E"; // 📎
 }
 
-// 候选窗角标「表情 N」：当前输入命中表情时提示可以按快捷键打开面板。只做展示计算，
-// 两个开关与命中数由调用方求值后传进来；关掉任一开关或没有命中时返回 0（不显示）。
-inline int StickerCandidateHintCount(bool stickers_enabled, bool hint_enabled, int count)
-{
-    return stickers_enabled && hint_enabled && count > 0 ? count : 0;
-}
-
-inline std::wstring StickerCandidateHintText(int count)
-{
-    return count > 0 ? L"表情 " + std::to_wstring(count) : std::wstring{};
-}
-
 inline std::string CandidateViewHtml(const CandidateViewItem &item)
 {
     std::string html = EscapeCandidateViewHtml(item.text + item.annotation + item.badge);

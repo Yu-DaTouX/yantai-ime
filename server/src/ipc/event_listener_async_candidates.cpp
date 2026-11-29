@@ -207,12 +207,6 @@ void ApplyMixedCandidates(MixedCandidates::Result result, const std::string &inp
         return;
     }
 
-    // 表情角标：命中数只影响候选窗角上那行小字，不改变候选本身。
-    const int sticker_count = static_cast<int>(result.sticker_count);
-    const int previous_sticker_count =
-        Global::sticker_candidate_hint_count.exchange(sticker_count, std::memory_order_relaxed);
-    const bool sticker_hint_changed = previous_sticker_count != sticker_count;
-
     auto &items = Global::candidate_ui.items;
     const size_t size_before = items.size();
     bool changed = false;
@@ -274,13 +268,9 @@ void ApplyMixedCandidates(MixedCandidates::Result result, const std::string &inp
         AppendCandidates(items, std::move(symbol));
     }
 
-    // 全被去重掉、列表也没少东西时，屏幕上的那页就是对的，不必重画；只有表情角标变了也要重画一次。
+    // 全被去重掉、列表也没少东西时，屏幕上的那页就是对的，不必重画。
     if (!changed && items.size() == size_before)
-    {
-        if (sticker_hint_changed && !items.empty())
-            RefreshCandidatePageUi(true);
         return;
-    }
     FanyImeIpc::NormalizeMixedCandidateOrder(items, CurrentEnglishPlacement(items));
 
     Global::candidate_ui.item_total_count = static_cast<int>(items.size());

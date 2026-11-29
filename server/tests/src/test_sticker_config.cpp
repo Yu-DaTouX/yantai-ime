@@ -80,7 +80,6 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
         InitImeConfig();
         // 出厂默认：全开，快捷键 Ctrl+Shift+KeyB。
         REQUIRE(GetConfiguredStickersEnabled());
-        REQUIRE(GetConfiguredStickerCandidateHint());
         REQUIRE(GetConfiguredStickerRestoreClipboard());
         REQUIRE(GetConfiguredFloatingToolbarItems().stickers);
         REQUIRE_EQ(GetConfiguredStickerPanelBinding(), std::string("Ctrl+Shift+KeyB"));
@@ -90,11 +89,9 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
         REQUIRE(panel.Matches('B', FanyImeKeyChord::Control | FanyImeKeyChord::Shift));
 
         REQUIRE(SetConfiguredStickersEnabled(false));
-        REQUIRE(SetConfiguredStickerCandidateHint(false));
         REQUIRE(SetConfiguredStickerRestoreClipboard(false));
         REQUIRE(SetConfiguredFloatingToolbarItemEnabled("stickers", false));
         REQUIRE(!GetConfiguredStickersEnabled());
-        REQUIRE(!GetConfiguredStickerCandidateHint());
         REQUIRE(!GetConfiguredStickerRestoreClipboard());
         REQUIRE(!GetConfiguredFloatingToolbarItems().stickers);
 
@@ -108,7 +105,6 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
         // 重新读一遍：值来自文件，不是残留在内存里的那份。
         InitImeConfig();
         REQUIRE(!GetConfiguredStickersEnabled());
-        REQUIRE(!GetConfiguredStickerCandidateHint());
         REQUIRE(!GetConfiguredStickerRestoreClipboard());
         REQUIRE(!GetConfiguredFloatingToolbarItems().stickers);
     }

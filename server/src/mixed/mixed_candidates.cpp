@@ -9,7 +9,6 @@
 #include "engine/local_modes/symbol_query.h"
 #include "engine/quanpin/quanpin_utils.h"
 #include "config/ime_config.h"
-#include "stickers/sticker_library.h"
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -145,15 +144,6 @@ void WorkerLoop()
                 if (!result.symbol.empty())
                     break;
             }
-        }
-
-        // 表情联想：只查命中数与前几张的 id，这里不往候选里插图（设计稿第 2.2 节）。
-        if (!request.sticker_term.empty() && GetConfiguredStickersEnabled())
-        {
-            const auto matched = stickers::StickerLibrary::Shared().Query(request.sticker_term, 8);
-            result.sticker_count = matched.size();
-            for (const auto &entry : matched)
-                result.sticker_ids.push_back(entry.sticker.id);
         }
 
         // 什么都没查到就不回调：任务线程组页时已经是不带混输候选的列表，没有可以合并的。

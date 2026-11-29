@@ -488,7 +488,6 @@ std::wstring BuildConfigMessage(bool refresh_skin_catalog)
             {"candidate_skin_directory", skins_root.u8string()}}},
           {"stickers",
            {{"enabled", GetConfiguredStickersEnabled()},
-            {"candidate_hint", GetConfiguredStickerCandidateHint()},
             {"restore_clipboard", GetConfiguredStickerRestoreClipboard()},
             {"panel_hotkey", GetConfiguredStickerPanelBinding()}}},
           {"network", {{"proxy_mode", network_proxy.mode}, {"proxy_server", network_proxy.server}}},
@@ -702,8 +701,6 @@ bool ApplyConfigUpdate(const json::object &data)
                                                        json::value_to<bool>(data.at("value")));
     if (path == "stickers.enabled")
         return SetConfiguredStickersEnabled(json::value_to<bool>(data.at("value")));
-    if (path == "stickers.candidate_hint")
-        return SetConfiguredStickerCandidateHint(json::value_to<bool>(data.at("value")));
     if (path == "stickers.restore_clipboard")
         return SetConfiguredStickerRestoreClipboard(json::value_to<bool>(data.at("value")));
     if (path == "general.cn_en_mixed_input")

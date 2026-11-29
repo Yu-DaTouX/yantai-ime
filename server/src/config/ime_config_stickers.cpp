@@ -19,19 +19,6 @@ bool SetConfiguredStickersEnabled(bool enabled)
     return true;
 }
 
-bool GetConfiguredStickerCandidateHint()
-{
-    return g_sticker_candidate_hint;
-}
-
-bool SetConfiguredStickerCandidateHint(bool enabled)
-{
-    if (!WriteConfiguredValue("stickers", "candidate_hint", enabled ? "true" : "false"))
-        return false;
-    g_sticker_candidate_hint = enabled;
-    return true;
-}
-
 bool GetConfiguredStickerRestoreClipboard()
 {
     return g_sticker_restore_clipboard;

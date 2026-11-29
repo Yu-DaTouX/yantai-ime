@@ -1107,11 +1107,7 @@ VisualPtr BuildStickersPage(PageContext &context)
         return std::make_shared<skinpreview::Band>(std::move(row), Thickness{0.0f, 12.0f, 0.0f, 12.0f});
     };
     auto switches = std::make_shared<Column>(0.0f);
-    switches->Add(
-        padded(MakeRow(L"启用表情包", L"关闭后不显示面板，也不在候选窗提示", BindToggle(context, "stickers.enabled"))));
-    switches->Add(std::make_shared<Divider>(Divider::Kind::Option));
-    switches->Add(padded(MakeRow(L"候选窗提示", L"有表情命中时在候选窗角上显示「表情 N」",
-                                 BindToggle(context, "stickers.candidate_hint"))));
+    switches->Add(padded(MakeRow(L"启用表情包", L"关闭后不显示面板", BindToggle(context, "stickers.enabled"))));
     switches->Add(std::make_shared<Divider>(Divider::Kind::Option));
     switches->Add(padded(MakeRow(L"上屏后恢复剪贴板", L"粘贴表情后还原原来的剪贴板内容",
                                  BindToggle(context, "stickers.restore_clipboard"))));
