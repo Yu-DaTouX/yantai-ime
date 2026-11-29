@@ -1,4 +1,5 @@
 // 悬浮工具栏与光标状态角标配置：显隐、按钮项、缩放与字号，以及角标的开关、聚焦时显示和位置。
+#include "window/caps_lock_toast_layout.h"
 #include "window/caret_state_indicator_policy.h"
 #include "config/ime_config_internal.h"
 #include <cmath>
@@ -63,6 +64,34 @@ bool SetConfiguredCaretStateIndicatorPosition(const std::string &position)
     if (!WriteConfiguredValue("general", "caret_state_indicator_position", EscapeTomlBasicString(position)))
         return false;
     g_caret_state_indicator_position = position;
+    return true;
+}
+
+bool GetConfiguredCapsLockIndicatorEnabled()
+{
+    return g_caps_lock_indicator_enabled;
+}
+
+bool SetConfiguredCapsLockIndicatorEnabled(bool enabled)
+{
+    if (!WriteConfiguredValue("general", "caps_lock_indicator", enabled ? "true" : "false"))
+        return false;
+    g_caps_lock_indicator_enabled = enabled;
+    return true;
+}
+
+int GetConfiguredCapsLockIndicatorSeconds()
+{
+    return g_caps_lock_indicator_seconds;
+}
+
+bool SetConfiguredCapsLockIndicatorSeconds(int seconds)
+{
+    if (seconds < FanyImeUi::kCapsLockToastSecondsMin || seconds > FanyImeUi::kCapsLockToastSecondsMax)
+        return false;
+    if (!WriteConfiguredValue("general", "caps_lock_indicator_seconds", std::to_string(seconds)))
+        return false;
+    g_caps_lock_indicator_seconds = seconds;
     return true;
 }
 

@@ -13,6 +13,8 @@ inline WCHAR lpWindowNameMenu[] = L"metaseuqoiaimemenuwnd";
 /* floating toolbar 窗口 */
 inline WCHAR lpWindowNameFtb[] = L"metaseuqoiaimeftbwnd";
 inline WCHAR lpWindowNameCaretState[] = L"metasequoiaimecaretstatewnd";
+/* 大写锁定提示窗口 */
+inline WCHAR lpWindowNameCapsToast[] = L"metasequoiaimecapstoastwnd";
 /* 表情面板窗口 */
 inline WCHAR lpWindowNameSticker[] = L"metasequoiaimestickerwnd";
 
@@ -27,6 +29,7 @@ LRESULT CALLBACK WndProcMenuWindow(HWND hwnd, UINT message, WPARAM wParam, LPARA
 RECT GetTrayMenuAnchorRect();
 LRESULT CALLBACK WndProcFtbWindow(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 LRESULT CALLBACK WndProcCaretStateWindow(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
+LRESULT CALLBACK WndProcCapsToastWindow(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 void SetCandidateHostCloaked(bool cloaked);
 // reason identifies the trigger in the floating-toolbar diagnostic trace. The
 // whole class of bugs here is "nothing ever called this", so the caller has to

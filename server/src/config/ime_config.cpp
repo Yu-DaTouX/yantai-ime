@@ -1,3 +1,4 @@
+#include "window/caps_lock_toast_layout.h"
 #include "window/caret_state_indicator_policy.h"
 #include "window/candidate_view_model.h"
 #include "ime_config.h"
@@ -84,6 +85,8 @@ bool g_floating_toolbar_enabled = true;
 bool g_caret_state_indicator_enabled = false;
 bool g_caret_state_indicator_on_focus = false;
 std::string g_caret_state_indicator_position = FanyImeUi::kDefaultCaretStatePosition;
+bool g_caps_lock_indicator_enabled = true;
+int g_caps_lock_indicator_seconds = FanyImeUi::kCapsLockToastSecondsDefault;
 FloatingToolbarItemsConfig g_floating_toolbar_items;
 double g_floating_toolbar_scale = 1.0;
 int g_floating_toolbar_font_size = kFloatingToolbarFontSizeDefault;
@@ -390,6 +393,13 @@ bool LoadImeConfig()
             std::string(FanyImeUi::kDefaultCaretStatePosition));
         if (!FanyImeUi::IsValidCaretStatePosition(g_caret_state_indicator_position))
             g_caret_state_indicator_position = FanyImeUi::kDefaultCaretStatePosition;
+        g_caps_lock_indicator_enabled = tbl["general"]["caps_lock_indicator"].value_or(true);
+        const int caps_lock_indicator_seconds =
+            tbl["general"]["caps_lock_indicator_seconds"].value_or(FanyImeUi::kCapsLockToastSecondsDefault);
+        g_caps_lock_indicator_seconds = caps_lock_indicator_seconds >= FanyImeUi::kCapsLockToastSecondsMin &&
+                                                caps_lock_indicator_seconds <= FanyImeUi::kCapsLockToastSecondsMax
+                                            ? caps_lock_indicator_seconds
+                                            : FanyImeUi::kCapsLockToastSecondsDefault;
         // Read the old candidate-only key as a migration fallback. New writes
         // use the unified key.
         g_diagnostic_log_enabled.store(tbl["general"]["diagnostic_log"].value_or(

@@ -141,6 +141,8 @@ extern bool g_floating_toolbar_enabled;
 extern bool g_caret_state_indicator_enabled;
 extern bool g_caret_state_indicator_on_focus;
 extern std::string g_caret_state_indicator_position;
+extern bool g_caps_lock_indicator_enabled;
+extern int g_caps_lock_indicator_seconds;
 extern FloatingToolbarItemsConfig g_floating_toolbar_items;
 extern double g_floating_toolbar_scale;
 extern int g_floating_toolbar_font_size;

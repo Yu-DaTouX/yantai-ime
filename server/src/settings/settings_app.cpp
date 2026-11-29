@@ -340,6 +340,8 @@ std::wstring BuildConfigMessage(bool refresh_skin_catalog)
             {"caret_state_indicator", GetConfiguredCaretStateIndicatorEnabled()},
             {"caret_state_indicator_on_focus", GetConfiguredCaretStateIndicatorOnFocus()},
             {"caret_state_indicator_position", GetConfiguredCaretStateIndicatorPosition()},
+            {"caps_lock_indicator", GetConfiguredCapsLockIndicatorEnabled()},
+            {"caps_lock_indicator_seconds", GetConfiguredCapsLockIndicatorSeconds()},
             {"floating_toolbar_fullwidth", toolbar.fullwidth},
             {"floating_toolbar_punctuation", toolbar.punctuation},
             {"floating_toolbar_character_set", toolbar.character_set},
@@ -676,6 +678,10 @@ bool ApplyConfigUpdate(const json::object &data)
         return SetConfiguredCaretStateIndicatorOnFocus(json::value_to<bool>(data.at("value")));
     if (path == "general.caret_state_indicator_position")
         return SetConfiguredCaretStateIndicatorPosition(json::value_to<std::string>(data.at("value")));
+    if (path == "general.caps_lock_indicator")
+        return SetConfiguredCapsLockIndicatorEnabled(json::value_to<bool>(data.at("value")));
+    if (path == "general.caps_lock_indicator_seconds")
+        return SetConfiguredCapsLockIndicatorSeconds(static_cast<int>(data.at("value").as_int64()));
     if (path == "general.diagnostic_log" || path == "general.candidate_window_diagnostic_log")
         return SetConfiguredDiagnosticLogEnabled(json::value_to<bool>(data.at("value")));
     if (path == "general.tsf_diagnostic_log")
