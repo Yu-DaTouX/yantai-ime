@@ -1,4 +1,5 @@
 #include "settings/native/native_page_stickers.h"
+#include "settings/native/native_page_skin_common.h"
 
 #include "settings/native/native_page_help_widgets.h"
 
@@ -73,7 +74,7 @@ class FilterTabs : public msimeui::Visual
 
     SizeF Measure(const SizeF &availableSize) override
     {
-        return {availableSize.width, 14.0f + 9.0f + LineHeight(TabStyle()) + 9.0f + 2.0f + CssBorder()};
+        return {availableSize.width, 9.0f + LineHeight(TabStyle()) + 9.0f + 2.0f + CssBorder()};
     }
 
     void Arrange(const RectF &finalRect) override
@@ -138,7 +139,7 @@ class FilterTabs : public msimeui::Visual
         for (size_t i = 0; i < index && i < filters.size(); ++i)
             x += MeasureTextWidth(filters[i].second, TabStyle()) + 34.0f + 4.0f;
         const float width = MeasureTextWidth(filters[(std::min)(index, filters.size() - 1)].second, TabStyle()) + 34.0f;
-        return {x, bounds_.y + 14.0f, width, bounds_.height - 14.0f - CssBorder()};
+        return {x, bounds_.y, width, bounds_.height - CssBorder()};
     }
 
     size_t HitTab(const POINT &point) const
@@ -1101,15 +1102,19 @@ VisualPtr BuildStickersPage(PageContext &context)
     PageBuilder page(L"表情包");
 
     // ---- 开关 ----
+    // 与其它设置页的开关行一致：每行上下各留 12px，否则标题、说明和分隔线会挤在一起。
+    const auto padded = [](VisualPtr row) {
+        return std::make_shared<skinpreview::Band>(std::move(row), Thickness{0.0f, 12.0f, 0.0f, 12.0f});
+    };
     auto switches = std::make_shared<Column>(0.0f);
     switches->Add(
-        MakeRow(L"启用表情包", L"关闭后不显示面板，也不在候选窗提示", BindToggle(context, "stickers.enabled")));
+        padded(MakeRow(L"启用表情包", L"关闭后不显示面板，也不在候选窗提示", BindToggle(context, "stickers.enabled"))));
     switches->Add(std::make_shared<Divider>(Divider::Kind::Option));
-    switches->Add(MakeRow(L"候选窗提示", L"有表情命中时在候选窗角上显示「表情 N」",
-                          BindToggle(context, "stickers.candidate_hint")));
+    switches->Add(padded(MakeRow(L"候选窗提示", L"有表情命中时在候选窗角上显示「表情 N」",
+                                 BindToggle(context, "stickers.candidate_hint"))));
     switches->Add(std::make_shared<Divider>(Divider::Kind::Option));
-    switches->Add(MakeRow(L"上屏后恢复剪贴板", L"粘贴表情后还原原来的剪贴板内容",
-                          BindToggle(context, "stickers.restore_clipboard")));
+    switches->Add(padded(MakeRow(L"上屏后恢复剪贴板", L"粘贴表情后还原原来的剪贴板内容",
+                                 BindToggle(context, "stickers.restore_clipboard"))));
     page.AddSection(switches);
 
     // ---- 表情包 ----
