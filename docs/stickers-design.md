@@ -137,10 +137,8 @@ TSF 只能插入文本，所以走剪贴板：
 [stickers]
 enabled = true
 restore_clipboard = true
-auto_tag_ocr = true            # 导入时自动 OCR
-vlm_provider = ""              # "" 关闭 / "openai-compatible" / "local"
-vlm_endpoint = ""
-vlm_model = ""
+auto_tag_endpoint = ""         # 看图模型的 OpenAI 兼容地址，如本地 llama-server 的 http://127.0.0.1:8080/v1；空=关闭
+auto_tag_model = ""            # 模型名，llama-server 可留空
 [keybindings]
 sticker_panel = "Ctrl+Shift+B"         # 打开 / 关闭表情面板
 sticker_quick_send = "Ctrl+Shift+KeyQ" # 快速发送第一张；空字符串关闭
@@ -149,6 +147,8 @@ floating_toolbar_stickers = true
 ```
 
 看图模型的 API Key 不写进 config.toml，存在 Windows 凭据管理器里。
+
+自动打标签的实际做法（实测见 P2 选型）：OCR 对手写日系表情效果太差，没有接入；在设置页手动触发，由设置进程逐张请求看图模型两次——先抄写图中文字（写 `ocr`），再「先描述表情动作、再从词表选一个情绪」（写 `ai_emotion`，最多两个）。结果都是 `confirmed=0`；未确认的 `ai_emotion` / `ai_scene` 不参与打字联想，只在面板搜索和「待确认」里出现，用户确认后才进联想。
 
 ## 9. 分期与验收
 
