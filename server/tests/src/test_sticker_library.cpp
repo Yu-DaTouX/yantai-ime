@@ -346,6 +346,12 @@ TEST_CASE(sticker_query_excludes_look_tags_and_blocked_rows)
     REQUIRE_EQ(library.Query("绝了", 10).size(), static_cast<size_t>(1));
     REQUIRE(library.Block("绝了", sticker.id));
     REQUIRE(library.Query("绝了", 10).empty());
+    // 面板要把「最近 / 其余」两路里挡掉的图也剔掉，得能问出这个词下挡住了哪几张。
+    const auto blocked = library.BlockedForTerm("绝了");
+    REQUIRE_EQ(blocked.size(), static_cast<size_t>(1));
+    REQUIRE_EQ(blocked[0], sticker.id);
+    REQUIRE(library.BlockedForTerm("别的词").empty());
+    REQUIRE(library.BlockedForTerm("").empty());
 }
 
 TEST_CASE(sticker_emoji_bridge_links_synonyms_through_others_db)
@@ -522,4 +528,43 @@ TEST_CASE(sticker_pack_sort_and_enabled_filter_recall)
     REQUIRE_EQ(library.Query("第一个", 10).size(), static_cast<size_t>(1));
     REQUIRE(library.SetPackEnabled(packs[0].id, false));
     REQUIRE(library.Query("第一个", 10).empty());
+}
+
+// 分组栏要的包概况：每个包的首图取最早导入的那张，新导入不换图标；空包没有封面。
+TEST_CASE(sticker_pack_covers_pick_the_first_image)
+{
+    Workspace workspace("pack_covers");
+    stickers::StickerLibrary library;
+    REQUIRE(library.Open(workspace.root(), {}));
+    const fs::path first = workspace.file("first.png");
+    const fs::path second = workspace.file("second.png");
+    const fs::path other = workspace.file("other.png");
+    WriteSyntheticPng(first, 80, 80, 0, 20, 20);
+    WriteSyntheticPng(second, 60, 60, 0, 120, 120);
+    WriteSyntheticPng(other, 40, 40, 0, 220, 220);
+    REQUIRE_EQ(library.ImportFiles({first}, "第一个").imported, 1);
+    REQUIRE_EQ(library.ImportFiles({second}, "第一个").imported, 1);
+    REQUIRE_EQ(library.ImportFiles({other}, "第二个").imported, 1);
+
+    const auto covers = library.PackCovers();
+    REQUIRE_EQ(covers.size(), static_cast<size_t>(2));
+    REQUIRE_EQ(covers[0].name, std::string("第一个"));
+    REQUIRE_EQ(covers[0].sticker_count, 2);
+    // REQUIRE_EQ 绑的是引用，ListByPack 的返回值要先用局部变量接住，否则比较的是已经销毁的临时量。
+    const auto first_sticker = library.ListByPack(covers[0].pack_id, 1);
+    REQUIRE_EQ(first_sticker.size(), static_cast<size_t>(1));
+    REQUIRE_EQ(covers[0].cover_path, first_sticker[0].path);
+    // 封面是包里最早导入的那张，后导入的图不会把它换掉。
+    const auto both_stickers = library.ListByPack(covers[0].pack_id, 2);
+    REQUIRE_EQ(both_stickers.size(), static_cast<size_t>(2));
+    REQUIRE(covers[0].cover_path != both_stickers[1].path);
+    REQUIRE(!covers[0].cover_path.empty());
+    REQUIRE(covers[0].enabled);
+
+    // 停用的包照样返回（面板自己筛），但要带上 enabled 状态。
+    REQUIRE(library.SetPackEnabled(covers[1].pack_id, false));
+    const auto after = library.PackCovers();
+    REQUIRE_EQ(after.size(), static_cast<size_t>(2));
+    REQUIRE(!after[1].enabled);
+    REQUIRE_EQ(after[1].sticker_count, 1);
 }

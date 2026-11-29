@@ -75,6 +75,17 @@ struct Pack
     int sticker_count = 0;
 };
 
+// 面板分组栏用：一个包的概况加上它的首图。首图是包里最早导入（id 最小）的一张，
+// 新导入的图不会把分组图标换来换去；空包没有封面。
+struct PackCover
+{
+    int64_t pack_id = 0;
+    std::string name;
+    bool enabled = true;
+    std::string cover_path; // 绝对路径（UTF-8）；包里没有图时为空
+    int sticker_count = 0;
+};
+
 // 查询结果：score 是设计稿第 5 节的合成分；match 与 matched_tag 说明它为什么被召回，
 // 面板上可以标一句「因为『绝了』」。
 struct ScoredSticker
@@ -121,6 +132,8 @@ class StickerLibrary
 
     // ---- 包 ----
     std::vector<Pack> Packs() const;
+    // 按包的 sort 顺序给出每个包的首图（分组栏图标）；不论是否启用都返回，调用方筛 enabled。
+    std::vector<PackCover> PackCovers() const;
     // 导入一个文件夹：文件夹名当包名；同一个目录再导一次会并进同一个包（图按 sha256 去重）。
     ImportResult ImportFolder(const std::filesystem::path &folder);
     // 导入一批文件：全进 pack_name 这个包，没有就新建。
@@ -153,6 +166,9 @@ class StickerLibrary
     std::vector<ScoredSticker> Search(const std::string &query, size_t limit) const;
     std::vector<ScoredSticker> Recent(size_t limit) const;
     std::vector<ScoredSticker> Favorites(size_t limit) const;
+    // 某个词下被「这个词别再出这张」挡掉的图。Query 已经不返回它们，但「最近使用 / 其余」
+    // 那两路是通用列表，面板要用这个集合再剔一遍。
+    std::vector<int64_t> BlockedForTerm(const std::string &term_utf8) const;
 
     // ---- 学习 ----
     // 用户在 term 下选了这张图：picks+1；同词同图连续三次写成 learned 标签；

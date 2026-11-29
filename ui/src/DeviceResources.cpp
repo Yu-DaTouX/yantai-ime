@@ -1146,6 +1146,11 @@ ID2D1DeviceContext *DeviceResources::GetDeviceContext() const
     return deviceContext_.Get();
 }
 
+ID2D1Factory *DeviceResources::GetD2DFactory() const
+{
+    return d2dFactory_.Get();
+}
+
 bool DeviceResources::UsesComposition() const
 {
     return composition_;

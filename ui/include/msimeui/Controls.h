@@ -29,6 +29,9 @@ class Image : public Visual
     void SetStretch(ImageStretch stretch);
     void SetOpacity(float opacity);
     void SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE interpolationMode);
+    // Cuts everything outside the shape (a circle, or a rounded rectangle of `cornerRadius` DIPs).
+    // None draws the full rectangle as before.
+    void SetClipShape(ImageClipShape shape, float cornerRadius = 0.0f);
 
     SizeF Measure(const SizeF &availableSize) override;
     void Arrange(const RectF &finalRect) override;
@@ -36,6 +39,9 @@ class Image : public Visual
 
   private:
     void LoadNaturalSize();
+    // Builds (or reuses) the clip geometry for the current bounds; false when a shape is
+    // requested but the geometry cannot be made.
+    bool EnsureClipGeometry(DeviceResources &deviceResources);
 
     std::wstring filePath_;
     SizeF naturalSize_ = {};
@@ -43,6 +49,17 @@ class Image : public Visual
     ImageStretch stretch_ = ImageStretch::Uniform;
     float opacity_ = 1.0f;
     D2D1_BITMAP_INTERPOLATION_MODE interpolationMode_ = D2D1_BITMAP_INTERPOLATION_MODE_LINEAR;
+    ImageClipShape clipShape_ = ImageClipShape::None;
+    float clipCornerRadius_ = 0.0f;
+    // Geometry is in DIPs and device-independent, so it survives a render target rebuild; it is
+    // rebuilt only when the arranged rectangle or the corner radius changes.
+    Microsoft::WRL::ComPtr<ID2D1Geometry> clipGeometry_;
+    RectF clipGeometryBounds_ = {};
+    float clipGeometryRadius_ = -1.0f;
+    bool clipGeometryCircle_ = false;
+    // A layer can only be pushed on the target that created it.
+    Microsoft::WRL::ComPtr<ID2D1Layer> clipLayer_;
+    Microsoft::WRL::ComPtr<ID2D1RenderTarget> clipLayerTarget_;
 };
 
 class TextBox : public Visual

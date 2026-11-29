@@ -77,6 +77,7 @@ set(TEST_SOURCE_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_candidate_key_route_policy.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_english_gloss_policy.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_sticker_panel_policy.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/test_sticker_panel_order.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_candidate_ui_state.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_candidate_expansion_policy.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_composition_selection_history.cpp"

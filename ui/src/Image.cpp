@@ -146,6 +146,20 @@ void Image::SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE interpolationMod
     InvalidateVisual();
 }
 
+void Image::SetClipShape(ImageClipShape shape, float cornerRadius)
+{
+    const float radius = std::max(0.0f, cornerRadius);
+    if (clipShape_ == shape && clipCornerRadius_ == radius)
+    {
+        return;
+    }
+    clipShape_ = shape;
+    clipCornerRadius_ = radius;
+    clipGeometry_.Reset();
+    clipGeometryRadius_ = -1.0f;
+    InvalidateVisual();
+}
+
 void Image::LoadNaturalSize()
 {
     if (!naturalSizeLoaded_)
@@ -217,6 +231,28 @@ void Image::Render(DeviceResources &deviceResources)
 
     const auto destinationRect = D2D1::RectF(destination.x, destination.y, destination.x + destination.width,
                                              destination.y + destination.height);
+    // Clip shapes cut the drawn image (not the source), so a circular thumbnail with
+    // UniformToFill stays round whatever the aspect ratio of the file.
+    if (!EnsureClipGeometry(deviceResources))
+    {
+        return;
+    }
+    const bool push_layer = clipGeometry_ != nullptr;
+    if (push_layer)
+    {
+        if (!clipLayer_ || clipLayerTarget_.Get() != target)
+        {
+            clipLayer_.Reset();
+            clipLayerTarget_ = target;
+            target->CreateLayer(nullptr, clipLayer_.GetAddressOf());
+        }
+        if (clipLayer_)
+        {
+            target->PushLayer(
+                D2D1::LayerParameters(D2D1::InfiniteRect(), clipGeometry_.Get(), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE),
+                clipLayer_.Get());
+        }
+    }
     if (stretch_ == ImageStretch::UniformToFill || stretch_ == ImageStretch::None)
     {
         // The clip moves with the snapped image so its edges are not shaved by half a pixel
@@ -230,5 +266,59 @@ void Image::Render(DeviceResources &deviceResources)
     {
         target->PopAxisAlignedClip();
     }
+    if (push_layer && clipLayer_)
+    {
+        target->PopLayer();
+    }
+}
+
+bool Image::EnsureClipGeometry(DeviceResources &deviceResources)
+{
+    if (clipShape_ == ImageClipShape::None)
+    {
+        clipGeometry_.Reset();
+        return true;
+    }
+    const bool circle = clipShape_ == ImageClipShape::Circle;
+    const float radius = circle ? 0.0f : clipCornerRadius_;
+    if (clipGeometry_ && clipGeometryBounds_.x == bounds_.x && clipGeometryBounds_.y == bounds_.y &&
+        clipGeometryBounds_.width == bounds_.width && clipGeometryBounds_.height == bounds_.height &&
+        clipGeometryRadius_ == radius && clipGeometryCircle_ == circle)
+    {
+        return true;
+    }
+    clipGeometry_.Reset();
+    ID2D1Factory *factory = deviceResources.GetD2DFactory();
+    if (!factory || bounds_.width <= 0.0f || bounds_.height <= 0.0f)
+    {
+        return false;
+    }
+    const D2D1_RECT_F rect = D2D1::RectF(bounds_.x, bounds_.y, bounds_.x + bounds_.width, bounds_.y + bounds_.height);
+    if (circle)
+    {
+        const D2D1_ELLIPSE ellipse =
+            D2D1::Ellipse(D2D1::Point2F(bounds_.x + bounds_.width * 0.5f, bounds_.y + bounds_.height * 0.5f),
+                          bounds_.width * 0.5f, bounds_.height * 0.5f);
+        ComPtr<ID2D1EllipseGeometry> geometry;
+        if (FAILED(factory->CreateEllipseGeometry(ellipse, geometry.GetAddressOf())))
+        {
+            return false;
+        }
+        clipGeometry_ = geometry;
+    }
+    else
+    {
+        const D2D1_ROUNDED_RECT rounded = D2D1::RoundedRect(rect, radius, radius);
+        ComPtr<ID2D1RoundedRectangleGeometry> geometry;
+        if (FAILED(factory->CreateRoundedRectangleGeometry(rounded, geometry.GetAddressOf())))
+        {
+            return false;
+        }
+        clipGeometry_ = geometry;
+    }
+    clipGeometryBounds_ = bounds_;
+    clipGeometryRadius_ = radius;
+    clipGeometryCircle_ = circle;
+    return true;
 }
 } // namespace msimeui

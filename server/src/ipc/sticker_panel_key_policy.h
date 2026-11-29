@@ -18,7 +18,8 @@ enum class StickerPanelKey
     SelectDigit,     // 1–8 选中本页对应的图
     PreviousPage,    // ← / PageUp
     NextPage,        // → / PageDown
-    NextTab,         // Tab 切页签：匹配 → 最近 → 收藏 → 全部
+    NextGroup,       // Tab 切分组：全部 → 收藏 → 各个包
+    PreviousGroup,   // Shift+Tab 反向切分组
     Close,           // Esc
     SearchChar,      // 字母：进入面板内搜索并追加一个字
     SearchBackspace, // 回退搜索词；搜索词已经为空时不再吃这颗键
@@ -67,7 +68,9 @@ inline StickerPanelKeyRoute RouteStickerPanelKey(unsigned keycode, wchar_t wch, 
         route.key = StickerPanelKey::NextPage;
         return route;
     case kTab:
-        route.key = StickerPanelKey::NextTab;
+        // Shift+Tab 反向切分组（与很多列表/表单的习惯一致）。
+        route.key =
+            (modifiers & FanyImeKeyChord::Shift) != 0 ? StickerPanelKey::PreviousGroup : StickerPanelKey::NextGroup;
         return route;
     case kEscape:
         route.key = StickerPanelKey::Close;
@@ -176,14 +179,24 @@ inline std::string StickerMatchTerm(std::string_view text)
     return pieces.empty() ? std::string(text) : pieces.back();
 }
 
-// 面板上一个页签最多显示几张图（编号 1–8）。
+// 面板上一个分组页最多显示几张图（编号 1–8）。
 inline constexpr size_t kStickerPanelPageSize = 8;
-inline constexpr size_t kStickerPanelTabCount = 4;
 
-// 页签顺序：匹配 → 最近 → 收藏 → 全部。
-inline int NextStickerPanelTab(int tab)
+// 分组顺序：全部 → 收藏 → 各个包（按包的 sort），到头绕回。
+inline int NextStickerPanelGroup(int group, int group_count)
 {
-    return (tab + 1) % static_cast<int>(kStickerPanelTabCount);
+    if (group_count <= 0)
+        return 0;
+    const int current = group < 0 ? 0 : group % group_count;
+    return (current + 1) % group_count;
+}
+
+inline int PreviousStickerPanelGroup(int group, int group_count)
+{
+    if (group_count <= 0)
+        return 0;
+    const int current = group < 0 ? 0 : group % group_count;
+    return (current + group_count - 1) % group_count;
 }
 
 // 页码夹在 [0, page_count-1]；空结果时页码为 0。

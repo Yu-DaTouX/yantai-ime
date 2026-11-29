@@ -1,7 +1,7 @@
 #pragma once
 
-// 表情面板的落点：贴在候选窗正下方，宽度同候选窗（最小 360 DIP），高度由调用方按候选窗高度算。
-// 靠近屏幕底边放不下时翻到候选窗上方。纯整数运算，测试直接给矩形验。
+// 表情面板的落点：贴在候选窗正下方，宽度同候选窗（最小 360 DIP），高度由调用方按内容算好传进来，
+// 这里只给一个最小高度兜底。靠近屏幕底边放不下时翻到候选窗上方。纯整数运算，测试直接给矩形验。
 
 #include <windows.h>
 
@@ -12,10 +12,11 @@ namespace stickers
 inline constexpr int kStickerPanelMinWidthDip = 360;
 // 面板与候选窗之间的缝，DIP。
 inline constexpr int kStickerPanelGapDip = 2;
-// 面板高度约为候选窗的两倍，但至少留出一行缩略图加顶行的空间。
+// 面板高度按内容算，这里只是下限：至少要放得下一行缩略图和分组栏。
 inline constexpr int kStickerPanelMinHeightDip = 96;
 
-// 一页八张缩略图的排法：正方形格子，一行八格时每格至少 single_row_min，否则两行四格；单格不超过 max_cell。
+// 一页八张缩略图的排法：等宽方格（圆形缩略图直径也按它算），一行八格时每格至少 single_row_min，
+// 否则两行四格；单格不超过 max_cell。
 struct StickerPanelGridPlan
 {
     int columns = 8;
@@ -51,18 +52,6 @@ struct StickerPanelPlacement
     int widthDip = 0;
     int heightDip = 0;
 };
-
-inline int StickerPanelWidthPx(int candidateWidthPx, float scale)
-{
-    const int minWidth = static_cast<int>(kStickerPanelMinWidthDip * (scale > 0.0f ? scale : 1.0f));
-    return (std::max)(candidateWidthPx, minWidth);
-}
-
-inline int StickerPanelHeightPx(int candidateHeightPx, float scale)
-{
-    const int minimum = static_cast<int>(kStickerPanelMinHeightDip * (scale > 0.0f ? scale : 1.0f));
-    return (std::max)(candidateHeightPx * 2, minimum);
-}
 
 // candidate_card：候选窗卡片（不是带阴影的宿主）在屏幕上的矩形；work_area：显示器工作区。
 inline StickerPanelPlacement PlaceStickerPanel(const RECT &candidate_card, const RECT &work_area, float scale,
