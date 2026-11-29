@@ -3,6 +3,7 @@
 #include "ime_windows.h"
 #include "settings/settings_launcher.h"
 #include "utils/window_utils.h"
+#include "window/caps_lock_toast.h"
 #include "window/floating_toolbar_presenter.h"
 #include "defines/globals.h"
 #include "defines/defines.h"
@@ -82,6 +83,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
             const int next = g_caps_lock.load(std::memory_order_relaxed) ? 0 : 1;
             g_caps_lock.store(next, std::memory_order_relaxed);
             PublishServerCapsLockState(next);
+            CapsLockToastPresenter::Instance().NotifyCapsLockToggled(next != 0);
         }
 
         bool ctrl = IsKeyPressed(VK_CONTROL);

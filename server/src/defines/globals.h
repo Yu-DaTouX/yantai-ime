@@ -63,6 +63,8 @@ inline HWND global_hwnd_ftb = NULL;
 inline bool is_global_wnd_ftb_shown = false;
 inline HWND global_hwnd_caret_state = NULL;
 inline bool is_global_wnd_caret_state_shown = false;
+// 屏幕底部的大写锁定提示宿主，只在按 Caps Lock 时短暂显示。
+inline HWND global_hwnd_caps_toast = NULL;
 // 表情面板宿主（贴在候选窗下方/上方，见 window/sticker_panel_presenter.cpp）。
 inline HWND global_hwnd_sticker = NULL;
 

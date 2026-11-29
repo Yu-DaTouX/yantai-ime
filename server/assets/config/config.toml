@@ -22,6 +22,10 @@ caret_state_indicator = false
 caret_state_indicator_on_focus = false
 # 光标状态提示位置：top-left / top / top-right / bottom-left / bottom / bottom-right（top、bottom 为正上方、正下方）
 caret_state_indicator_position = "top-left"
+# 按 Caps Lock 时在屏幕底部居中显示大写锁定状态（默认开启）
+caps_lock_indicator = true
+# 大写锁定提示停留秒数，可选：1–10
+caps_lock_indicator_seconds = 3
 # 悬浮工具栏组件（中英文切换始终显示）
 floating_toolbar_fullwidth = true
 floating_toolbar_punctuation = true

@@ -198,6 +198,21 @@ VisualPtr BuildFloatingToolbarPage(PageContext &context)
     caretCard->Add(caretPreview);
     page.AddRaw(caretCard);
 
+    // ---- 大写锁定提示 card ---------------------------------------------------------
+    auto capsCard = std::make_shared<FlushCard>();
+    auto capsHeading = SettingBand(std::make_shared<SettingRow>(
+        MakeTitleBlock(L"大写锁定提示", L"按 Caps Lock 时在屏幕底部显示开关状态"), nullptr));
+    capsHeading->SetBottomRule(DividerColor);
+    capsCard->Add(capsHeading);
+    capsCard->Add(SettingBand(std::make_shared<SettingRow>(OptionTitle(L"显示提示", L"任务栏上方短暂显示"),
+                                                           BindToggle(context, "general.caps_lock_indicator"))));
+    auto capsSeconds = std::make_shared<Band>(
+        std::make_shared<SettingRow>(OptionTitle(L"停留时长", L"多少秒后淡出"),
+                                     BindStepper(context, "general.caps_lock_indicator_seconds", 1, 10)),
+        Thickness{48.0f, 20.0f, 24.0f, 20.0f});
+    capsCard->Add(capsSeconds);
+    page.AddRaw(capsCard);
+
     // ---- Scale and icon size ------------------------------------------------------
     std::vector<VisualPtr> appearanceRows;
     appearanceRows.push_back(
@@ -222,9 +237,12 @@ VisualPtr BuildFloatingToolbarPage(PageContext &context)
     page.AddSection(components);
 
     std::weak_ptr<Band> weakDelay = delay;
-    auto sync = [model, toolbar, caret, weakDelay]() {
+    std::weak_ptr<Band> weakCapsSeconds = capsSeconds;
+    auto sync = [model, toolbar, caret, weakDelay, weakCapsSeconds]() {
         if (auto row = weakDelay.lock())
             row->SetDimmed(!model->GetBool("general.floating_toolbar_auto_hide", false));
+        if (auto row = weakCapsSeconds.lock())
+            row->SetDimmed(!model->GetBool("general.caps_lock_indicator", true));
 
         const std::string skin = model->GetString("appearance.candidate_skin", "fluent");
         skinpreview::ToolbarPreview::Options options;

@@ -578,3 +578,20 @@ TEST_CASE(shipped_credentials_survive_template_upgrade)
         REQUIRE(!merged.contains("voice_input"));
     }
 }
+
+// 大写锁定提示的两个键必须留在出厂模板里：模板缺键时 MergeConfigIntoTemplate
+// 会把用户改过的值丢掉，升级后设置页看起来又回到了默认。
+TEST_CASE(caps_lock_indicator_survives_template_upgrade)
+{
+    std::ifstream input(MSIME_DEFAULT_CONFIG_PATH, std::ios::binary);
+    REQUIRE(static_cast<bool>(input));
+    const std::string installed((std::istreambuf_iterator<char>(input)), {});
+    const auto fresh = toml::parse(installed);
+    REQUIRE(fresh["general"]["caps_lock_indicator"].value_or(false));
+    REQUIRE_EQ(fresh["general"]["caps_lock_indicator_seconds"].value_or(0), 3);
+
+    const std::string configured = "[general]\ncaps_lock_indicator = false\ncaps_lock_indicator_seconds = 7\n";
+    const auto merged = toml::parse(MergeConfigIntoTemplate(installed, configured, installed));
+    REQUIRE(!merged["general"]["caps_lock_indicator"].value_or(true));
+    REQUIRE_EQ(merged["general"]["caps_lock_indicator_seconds"].value_or(0), 7);
+}

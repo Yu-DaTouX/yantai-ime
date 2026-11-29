@@ -20,6 +20,7 @@
 #include <windowsx.h>
 #include "ipc/event_listener.h"
 #include "window_hook.h"
+#include "window/caps_lock_toast.h"
 #include "window/caret_state_indicator.h"
 #include "window/caret_state_indicator_policy.h"
 #include "log/candidate_diag_log.h"
@@ -370,6 +371,16 @@ int CreateCandidateWindow(HINSTANCE hInstance)
         ShowWindow(hwnd_caret_state, SW_HIDE);
     }
 
+    // 大写锁定提示：分层透明、不抢焦点、鼠标穿透，D2D 内容由 presenter 绘制。
+    HWND hwnd_caps_toast = CreateWindowExW(
+        WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, szWindowClass,
+        lpWindowNameCapsToast, WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, hInstance, nullptr);
+    if (hwnd_caps_toast)
+    {
+        ::global_hwnd_caps_toast = hwnd_caps_toast;
+        CapsLockToastPresenter::Instance().Bind(hwnd_caps_toast);
+    }
+
     HWND hwnd_ftb = CreateWindowEx( //
         dwExStyle,                  //
         szWindowClass,              //
@@ -516,6 +527,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
     {
         return WndProcCaretStateWindow(hwnd, message, wParam, lParam);
     }
+    if (hwnd == ::global_hwnd_caps_toast)
+    {
+        return WndProcCapsToastWindow(hwnd, message, wParam, lParam);
+    }
     /* 表情面板窗口 */
     if (hwnd == ::global_hwnd_sticker)
     {
@@ -640,6 +655,27 @@ LRESULT CALLBACK WndProcCaretStateWindow(HWND hwnd, UINT message, WPARAM wParam,
     case WM_NCDESTROY:
         ::global_hwnd_caret_state = nullptr;
         DiscardPendingCaretStateRequests(hwnd);
+        return DefWindowProc(hwnd, message, wParam, lParam);
+    }
+    return DefWindowProc(hwnd, message, wParam, lParam);
+}
+
+LRESULT CALLBACK WndProcCapsToastWindow(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (CapsLockToastPresenter::Instance().HandleMessage(message, wParam, lParam))
+        return message == WM_ERASEBKGND ? 1 : 0;
+
+    switch (message)
+    {
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+    case WM_NCHITTEST:
+        return HTTRANSPARENT;
+    case WM_SHOW_CAPS_LOCK_TOAST:
+        CapsLockToastPresenter::Instance().Show(wParam != 0);
+        return 0;
+    case WM_NCDESTROY:
+        ::global_hwnd_caps_toast = nullptr;
         return DefWindowProc(hwnd, message, wParam, lParam);
     }
     return DefWindowProc(hwnd, message, wParam, lParam);

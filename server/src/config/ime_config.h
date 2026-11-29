@@ -152,6 +152,12 @@ bool GetConfiguredCaretStateIndicatorOnFocus();
 bool SetConfiguredCaretStateIndicatorOnFocus(bool enabled);
 const std::string &GetConfiguredCaretStateIndicatorPosition();
 bool SetConfiguredCaretStateIndicatorPosition(const std::string &position);
+// 屏幕底部的大写锁定提示（与光标状态提示独立，默认开）。
+bool GetConfiguredCapsLockIndicatorEnabled();
+bool SetConfiguredCapsLockIndicatorEnabled(bool enabled);
+// 提示停留秒数，范围 1–10，默认 3。
+int GetConfiguredCapsLockIndicatorSeconds();
+bool SetConfiguredCapsLockIndicatorSeconds(int seconds);
 struct FloatingToolbarItemsConfig
 {
     bool fullwidth = true;
