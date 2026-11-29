@@ -52,8 +52,15 @@ const DWORD WM_CommitCandidateAndContinue = WM_USER + 28;
 const DWORD WM_SyncCapsLockPunctuation = WM_USER + 30;
 const DWORD WM_ApplyUiLessCandidates = WM_USER + 31;
 const DWORD WM_ApplyCapsLockEdge = WM_USER + 32;
+// 表情上屏两步：WM_PasteStickerFromClipboard 先取消组合（走编辑会话），会话结束后再发
+// WM_StickerPasteSendInput 注入 Ctrl+V。两步分开是因为取消组合是异步的，注入必须排在它后面。
+const DWORD WM_PasteStickerFromClipboard = WM_USER + 33;
+const DWORD WM_StickerPasteSendInput = WM_USER + 34;
 constexpr ULONG_PTR SMART_PUNCTUATION_SENDINPUT_EXTRA_INFO = 0x4D535050u;
 constexpr ULONG_PTR PAIRED_PUNCTUATION_SENDINPUT_EXTRA_INFO = 0x4D535051u;
+// 表情上屏的 Ctrl+V。它必须和上面两个一样被按键预判直接放行：注入的 V 万一本进程吃掉，
+// 宿主就永远收不到粘贴；Ctrl 也不得被快捷键匹配当成用户按下。
+constexpr ULONG_PTR PASTE_STICKER_SENDINPUT_EXTRA_INFO = 0x4D535056u;
 // Synthetic input that this tip generates carries a marker meaning "this tip
 // generated the event": the key sinks and the bare-Shift hook must pass it
 // straight through, or the synthetic arrow re-enters our own direction-key
@@ -62,7 +69,8 @@ constexpr ULONG_PTR PAIRED_PUNCTUATION_SENDINPUT_EXTRA_INFO = 0x4D535051u;
 // hosts whose text store cannot be edited in place.
 constexpr bool IsSelfGeneratedSendInputExtraInfo(ULONG_PTR extraInfo)
 {
-    return extraInfo == SMART_PUNCTUATION_SENDINPUT_EXTRA_INFO || extraInfo == PAIRED_PUNCTUATION_SENDINPUT_EXTRA_INFO;
+    return extraInfo == SMART_PUNCTUATION_SENDINPUT_EXTRA_INFO ||
+           extraInfo == PAIRED_PUNCTUATION_SENDINPUT_EXTRA_INFO || extraInfo == PASTE_STICKER_SENDINPUT_EXTRA_INFO;
 }
 // Payload shared by the NeedToCreateWord and CompositionRestored replies:
 //   remaining_raw \t committed_word \t display_preedit [\t caret]
@@ -126,6 +134,8 @@ inline bool ParseCreatingWordPayload(const std::wstring &data, CreatingWordPaylo
     return true;
 }
 constexpr ULONGLONG SMART_PUNCTUATION_REPEAT_INTERVAL_MS = 2000;
+// 表情上屏的取消组合到注入必须紧接：中间用户如果自己按了键，注入的 Ctrl+V 会拼开一段新输入。
+constexpr ULONGLONG PASTE_STICKER_SENDINPUT_TIMEOUT_MS = 500;
 // The SendInput rewrite is posted from inside the edit session and normally
 // runs on the very next pass through the message loop. Anything slower than
 // this means other input has had time to move the caret, and the synthetic
@@ -181,6 +191,8 @@ class CMetasequoiaIME : public ITfTextInputProcessorEx,
 {
     friend class CCompositionProcessorEngine;
     friend class CKeyHandlerEditSession;
+    // 表情上屏的取消组合会话要能读 _msgWndHandle 并调 _CancelPendingStickerPaste。
+    friend class CStickerPasteCancelCompositionEditSession;
     // Needs _IsComposing() to tell a host's transient context-view teardown apart
     // from a real end of composition.
     friend class CCandidateListUIPresenter;
@@ -372,6 +384,9 @@ class CMetasequoiaIME : public ITfTextInputProcessorEx,
     bool _QueueSmartPunctuationSendInputRewrite(WCHAR replacement);
     void _RunSmartPunctuationSendInputRewrite();
     void _CancelSmartPunctuationSendInputRewrite();
+    // 结束组合之后的 Ctrl+V 注入。由 WM_PasteStickerFromClipboard 在自己的编辑会话之后调用。
+    void _RunPendingStickerPaste();
+    void _CancelPendingStickerPaste();
     // Terminal fallback when the smart-punctuation edit session could not be
     // requested at all: write the key's own character back so it is not lost.
     HRESULT _ExecuteSmartPunctuationFallback(TfEditCookie ec, _In_ ITfContext *pContext, WCHAR wch,
@@ -566,6 +581,9 @@ class CMetasequoiaIME : public ITfTextInputProcessorEx,
     bool _PostServerCandidateCommitAndContinue(_In_z_ const WCHAR *payload);
     bool _PostServerTextDelivery(UINT windowMessage, _In_z_ const WCHAR *text);
     bool _TakeServerCandidateCommit(UINT token, _Out_ WorkerCandidateCommit &request);
+    // 表情上屏：收到 Server 的 PasteClipboard 后先把当前组合取消（未上屏的拼音不留在文档里），
+    // 等组合真正结束再注入 Ctrl+V —— 组合还在时注入会先被自己的按键处理吃掉。
+    bool _PostStickerPaste();
     struct WorkerCompartmentSwitch
     {
         UINT messageType = 0;
@@ -850,6 +868,12 @@ class CMetasequoiaIME : public ITfTextInputProcessorEx,
     uint64_t _pendingSmartPunctuationRewriteFocusToken = 0;
     HWND _pendingSmartPunctuationRewriteForegroundWindow = nullptr;
     ULONGLONG _pendingSmartPunctuationRewriteDeadline = 0;
+
+    // 表情上屏欠下的 Ctrl+V，以及它所属的焦点会话与前台窗口。取消组合是异步的，注入必须等到
+    // 那个编辑会话跑完；这期间用户可能已经切走，所以注入前要再校验一次。
+    uint64_t _pendingStickerPasteFocusToken = 0;
+    HWND _pendingStickerPasteForegroundWindow = nullptr;
+    ULONGLONG _pendingStickerPasteDeadline = 0;
 
     // Last character known to have reached the application. Hosts such as the
     // VS Code terminal back the context with a proxy text store that only ever

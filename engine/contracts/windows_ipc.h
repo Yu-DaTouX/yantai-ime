@@ -462,7 +462,16 @@ constexpr std::uint32_t Reserved44 = 44;
 // Retired selection translation ("译" button): the Server asked the TSF client to read, replace or restore the
 // host selection. Published opcodes stay reserved; never reuse them.
 constexpr std::uint32_t Reserved45 = 45;
-constexpr std::uint32_t MaxKnown = EnglishSensesPageChanged;
+// 表情上屏：Server 已经把图片放进剪贴板，请 TSF 结束当前组合后在宿主进程里发 Ctrl+V。空载荷
+// （data[0] == L'\0'）；剪贴板里到底是什么、什么时候恢复原剪贴板都由 Server 决定，DLL 不看也不改。
+// 由 DLL 而不是 Server 注入，是因为它和目标窗口在同一个完整性级别，不会被 UIPI 拦掉。
+//
+// 这里不需要能力位：不知道这个 opcode 的旧 DLL 在 IpcWorkerThread 里按 MaxKnown 过滤，直接丢掉整帧，
+// 既不拆管道也不回任何东西；Server 因此也收不到「没用上」的答复，它在写入剪贴板前就把
+// PasteSticker 当作尽力而为（见 server/src/stickers/sticker_paste.cpp）。
+constexpr std::uint32_t PasteClipboard = 46;
+// Highest opcode a live Server may send. A DLL older than an opcode filters the whole frame at this bound.
+constexpr std::uint32_t MaxKnown = PasteClipboard;
 // Source compatibility for the Server's historical spellings.
 constexpr std::uint32_t SwitchToEn = SwitchToEnglish;
 constexpr std::uint32_t SwitchToCn = SwitchToChinese;

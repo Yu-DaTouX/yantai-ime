@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -18,6 +19,9 @@ bool IsEnabled();
 bool SetEnabled(bool enabled);
 std::filesystem::file_time_type StoreWriteTime();
 std::filesystem::file_time_type ConfigWriteTime();
+// 我们自己刚写入剪贴板的那一次不要记进历史（表情上屏的图片写入）。传入写入完成后的剪贴板序号，
+// 监听线程遇到同一个序号就跳过，下一次别人的复制照旧记录。
+void IgnoreSequence(std::uint32_t sequence);
 } // namespace ClipboardHistory
 
 namespace ClipboardMonitor

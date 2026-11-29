@@ -76,8 +76,10 @@ TEST_CASE(ipc_pipe_ready_is_a_distinct_server_reply)
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved43, 43u);
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved44, 44u);
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved45, 45u);
+    // 46 是表情上屏：Server 把图片放进剪贴板后让 TSF 发 Ctrl+V。旧 DLL 在 MaxKnown 处过滤整帧。
+    REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::PasteClipboard, 46u);
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::MaxKnown,
-               Global::DataFromServerMsgTypeToTsfWorkerThread::EnglishSensesPageChanged);
+               Global::DataFromServerMsgTypeToTsfWorkerThread::PasteClipboard);
     REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::FocusSessionReady >
             Global::DataFromServerMsgTypeToTsfWorkerThread::PagingCommaPeriodChanged);
     REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::PipeReady >
@@ -142,8 +144,10 @@ TEST_CASE(ipc_pipe_ready_is_a_distinct_server_reply)
             Global::DataFromServerMsgTypeToTsfWorkerThread::UpdateInstallerReady);
     REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::EnglishSensesPageChanged >
             Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved41);
+    REQUIRE(Global::DataFromServerMsgTypeToTsfWorkerThread::PasteClipboard >
+            Global::DataFromServerMsgTypeToTsfWorkerThread::Reserved45);
     REQUIRE_EQ(Global::DataFromServerMsgTypeToTsfWorkerThread::MaxKnown,
-               Global::DataFromServerMsgTypeToTsfWorkerThread::EnglishSensesPageChanged);
+               Global::DataFromServerMsgTypeToTsfWorkerThread::PasteClipboard);
 }
 
 TEST_CASE(ipc_retired_translation_mode_capabilities_stay_reserved)

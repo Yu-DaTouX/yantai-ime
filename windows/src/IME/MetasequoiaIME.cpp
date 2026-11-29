@@ -315,6 +315,9 @@ CMetasequoiaIME::CMetasequoiaIME()
     _bareShiftHandledSequence = 0;
     _bareShiftFocusGeneration = 0;
     _bareShiftExpireTick = 0;
+    _pendingStickerPasteFocusToken = 0;
+    _pendingStickerPasteForegroundWindow = nullptr;
+    _pendingStickerPasteDeadline = 0;
 }
 
 thread_local CMetasequoiaIME *CMetasequoiaIME::_bareShiftHookOwner = nullptr;
@@ -1268,4 +1271,52 @@ HRESULT CMetasequoiaIME::GetLayout(_Out_ TKBLayoutType *ptkblayoutType, _Out_ WO
         hr = S_OK;
     }
     return hr;
+}
+
+//+---------------------------------------------------------------------------
+//
+// 表情上屏的 Ctrl+V 注入
+//
+// Server 把图片写进剪贴板后发 PasteClipboard；这里在组合已经结束之后注一次 Ctrl+V，让宿主
+// 自己完成粘贴。由 DLL 而不是 Server 注入，是因为它和目标窗口在同一个完整性级别，
+// 不会被 UIPI 拦掉。
+//----------------------------------------------------------------------------
+void CMetasequoiaIME::_CancelPendingStickerPaste()
+{
+    _pendingStickerPasteFocusToken = 0;
+    _pendingStickerPasteForegroundWindow = nullptr;
+    _pendingStickerPasteDeadline = 0;
+}
+
+void CMetasequoiaIME::_RunPendingStickerPaste()
+{
+    const bool current = _pendingStickerPasteFocusToken != 0 &&
+                         _IsFocusSessionCurrent(_pendingStickerPasteFocusToken) &&
+                         GetForegroundWindow() == _pendingStickerPasteForegroundWindow &&
+                         GetTickCount64() <= _pendingStickerPasteDeadline;
+    _CancelPendingStickerPaste();
+
+    if (!current)
+    {
+        // 取消组合到注入之间用户已经切走：剪贴板里的图片不要贴到另一个窗口去。
+        return;
+    }
+
+    INPUT inputs[4] = {};
+    inputs[0].type = INPUT_KEYBOARD;
+    inputs[0].ki.wVk = VK_CONTROL;
+    inputs[0].ki.dwExtraInfo = PASTE_STICKER_SENDINPUT_EXTRA_INFO;
+    inputs[1].type = INPUT_KEYBOARD;
+    inputs[1].ki.wVk = 'V';
+    inputs[1].ki.dwExtraInfo = PASTE_STICKER_SENDINPUT_EXTRA_INFO;
+    inputs[2] = inputs[1];
+    inputs[2].ki.dwFlags = KEYEVENTF_KEYUP;
+    inputs[3] = inputs[0];
+    inputs[3].ki.dwFlags = KEYEVENTF_KEYUP;
+
+    // 这四颗事件带自己的标记：按键预判看到它就直放行（见 IsSelfGeneratedSendInputExtraInfo），
+    // 不会把 Ctrl 当成快捷键或把 V 当成拼音字母。
+    DebugTsfIssue47(L"sticker-paste-sendinput", FANY_IME_NO_REQUEST_ID, 'V', 0, 0, 0,
+                    SendInput(ARRAYSIZE(inputs), inputs, sizeof(INPUT)) == ARRAYSIZE(inputs) ? 1 : 0, _IsComposing(), 0,
+                    S_OK, _CaptureCompositionEpoch());
 }

@@ -117,6 +117,9 @@ set(TEST_SOURCE_FILES
     # 表情库：导入（裁边、去重）、标签拼音、emoji 桥、打分、学习与 data_version 重载。
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_sticker_config.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_sticker_library.cpp"
+    # 表情上屏只测剪贴板那一半（写入三种格式、备份/恢复往返），通知 TSF 的部分要真实管道。
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/test_sticker_paste.cpp"
+    "${CMAKE_SOURCE_DIR}/src/stickers/sticker_paste.cpp"
     "${CMAKE_SOURCE_DIR}/src/stickers/sticker_image.cpp"
     "${CMAKE_SOURCE_DIR}/src/stickers/sticker_library.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_config_non_ascii_path.cpp"

@@ -9,6 +9,7 @@
 #include "window/candidate_presenter.h"
 #include "window/floating_toolbar_presenter.h"
 #include "window/caret_fallback.h"
+#include "stickers/sticker_paste.h"
 #include "defines/defines.h"
 #include "defines/globals.h"
 #include <algorithm>
@@ -550,6 +551,13 @@ LRESULT CALLBACK WndProcCandWindow(HWND hwnd, UINT message, WPARAM wParam, LPARA
     switch (message)
     {
     case WM_TIMER: {
+        if (wParam == stickers::kClipboardRestoreTimerId)
+        {
+            // 表情上屏写完剪贴板后约 500 ms 回到这里恢复原来的内容（见 stickers/sticker_paste.h）。
+            KillTimer(hwnd, stickers::kClipboardRestoreTimerId);
+            stickers::RunPendingClipboardRestore();
+            break;
+        }
         if (wParam == TIMER_ID_CANDIDATE_CARET_FALLBACK)
         {
             KillTimer(hwnd, TIMER_ID_CANDIDATE_CARET_FALLBACK);

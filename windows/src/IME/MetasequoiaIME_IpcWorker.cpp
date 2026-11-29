@@ -86,6 +86,26 @@ bool CMetasequoiaIME::_PostServerTextDelivery(UINT windowMessage, _In_z_ const W
     return true;
 }
 
+bool CMetasequoiaIME::_PostStickerPaste()
+{
+    // 和提交一样要求 worker 会话已就绪：没有它连焦点 token 都没有，注入的 Ctrl+V 落不到确认过的那个宿主里。
+    // 焦点 token、前台窗口和截止时间都在 owner 线程收到消息时才记，这里只负责投递：
+    // 那些字段是 UI 线程的，交给 worker 线程写会和它自己的取消路径抢同一个值。
+    const uint64_t focusToken = _expectedWorkerFocusToken.load(std::memory_order_acquire);
+    if (!_workerCommitReady.load(std::memory_order_acquire) ||
+        _localSessionResetPending.load(std::memory_order_acquire) ||
+        _acknowledgedWorkerFocusToken.load(std::memory_order_acquire) != focusToken || focusToken == 0)
+    {
+        return false;
+    }
+    const HWND ownerWindow = _msgWndHandle;
+    if (!ownerWindow || !IsWindow(ownerWindow))
+    {
+        return false;
+    }
+    return PostMessage(ownerWindow, WM_PasteStickerFromClipboard, 0, 0) != FALSE;
+}
+
 bool CMetasequoiaIME::_TakeServerCandidateCommit(UINT token, _Out_ WorkerCandidateCommit &request)
 {
     std::lock_guard<std::mutex> lock(_pendingCommitCandidateMutex);
@@ -355,6 +375,12 @@ void CMetasequoiaIME::IpcWorkerThread(CMetasequoiaIME *pIME)
             // published. Ignore a defensive duplicate only when well formed.
             validFrame = buf.data[0] == L'\0';
         }
+        if (validFrame && buf.msg_type == Global::DataToTsfWorkerThreadMsgType::PasteClipboard)
+        {
+            // 表情上屏没有载荷，但只要收到就一定会往宿主里注入 Ctrl+V，所以先确认帧尾有终止符，
+            // 不把残帧当成一次粘贴。
+            validFrame = buf.data[0] == L'\0';
+        }
         uint64_t focusToken = 0;
         if (validFrame && buf.msg_type == Global::DataToTsfWorkerThreadMsgType::FocusSessionReady)
         {
@@ -422,6 +448,7 @@ void CMetasequoiaIME::IpcWorkerThread(CMetasequoiaIME *pIME)
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::FocusSessionReady ||
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::UiLessCandidatesChanged ||
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::EnglishSensesPageChanged ||
+                buf.msg_type == Global::DataToTsfWorkerThreadMsgType::PasteClipboard ||
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::UpdateInstallerReady)
             {
                 continue;
@@ -472,6 +499,11 @@ void CMetasequoiaIME::IpcWorkerThread(CMetasequoiaIME *pIME)
         {
             // 英文词义清单页打开时，Esc / Backspace 要交给 Server 退回原中文候选（见 _IsKeyEaten）。
             Global::EnglishSensesPageActive.store(buf.data[0] == L'1', std::memory_order_relaxed);
+        }
+        else if (buf.msg_type == Global::DataToTsfWorkerThreadMsgType::PasteClipboard)
+        {
+            // 需要 owner 线程：取消组合要过 edit session，注入也要等那个会话结束。
+            pIME->_PostStickerPaste();
         }
         else if (buf.msg_type == Global::DataToTsfWorkerThreadMsgType::UiLessCandidatesChanged)
         {

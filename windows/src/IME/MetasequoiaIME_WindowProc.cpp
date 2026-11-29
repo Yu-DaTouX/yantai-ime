@@ -97,6 +97,43 @@ class CCommitCandidateAndContinueEditSession : public CEditSessionBase
 
 } // namespace
 
+// 表情上屏：先取消组合，再在会话结束后通知 owner 线程注入 Ctrl+V。单独一个会话（而不是复用
+// CKeyHandlerEditSession）是因为两件事的顺序必须确定：组合里还留着未上屏的拼音时注入，那个 V
+// 会被本输入法当成拼音字母吃掉。
+class CStickerPasteCancelCompositionEditSession : public CEditSessionBase
+{
+  public:
+    CStickerPasteCancelCompositionEditSession(CMetasequoiaIME *pTextService, ITfContext *pContext, uint64_t focusToken,
+                                              uint64_t compositionEpoch)
+        : CEditSessionBase(pTextService, pContext), _focusToken(focusToken), _compositionEpoch(compositionEpoch)
+    {
+    }
+
+    STDMETHODIMP DoEditSession(TfEditCookie ec) override
+    {
+        // 焦点或组合已经在投递和授权之间换过：这次粘贴属于上一个会话，不能落到新的一个里。
+        if (!_pTextService->_IsFocusSessionCurrent(_focusToken, _pContext))
+        {
+            _pTextService->_CancelPendingStickerPaste();
+            return S_FALSE;
+        }
+        if (_pTextService->_IsCompositionEpochCurrent(_compositionEpoch) && _pTextService->_IsComposing())
+        {
+            _pTextService->_HandleCancel(ec, _pContext);
+        }
+        // 会话真正跑完才注入：宿主已把组合从文档里拿掉，Ctrl+V 才是贴在原光标处。
+        if (_pTextService->_msgWndHandle && IsWindow(_pTextService->_msgWndHandle))
+        {
+            PostMessage(_pTextService->_msgWndHandle, WM_StickerPasteSendInput, 0, 0);
+        }
+        return S_OK;
+    }
+
+  private:
+    uint64_t _focusToken;
+    uint64_t _compositionEpoch;
+};
+
 //+---------------------------------------------------------------------------
 //
 // Theme registry watcher / language bar icon refresh
@@ -559,6 +596,50 @@ LRESULT CALLBACK CMetasequoiaIME_WindowProc(HWND hWnd, UINT message, WPARAM wPar
     }
     case WM_UpdatePuncMode: {
         SendCurrentImeStatusSnapshot(pIME);
+        break;
+    }
+    case WM_PasteStickerFromClipboard: {
+        // Server 已经把图片放进剪贴板。这里只负责把当前组合取消掉：真正的 Ctrl+V 在取消组合的
+        // 编辑会话跑完后由 WM_StickerPasteSendInput 发。
+        // 现在才记下这次粘贴属于哪个焦点会话、哪个前台窗口：从投递到收到之间用户可能已经切走。
+        pIME->_pendingStickerPasteFocusToken = pIME->_CaptureFocusSessionToken();
+        pIME->_pendingStickerPasteForegroundWindow = GetForegroundWindow();
+        pIME->_pendingStickerPasteDeadline = GetTickCount64() + PASTE_STICKER_SENDINPUT_TIMEOUT_MS;
+        const uint64_t focusToken = pIME->_pendingStickerPasteFocusToken;
+        if (focusToken == 0 || !pIME->_IsFocusSessionCurrent(focusToken))
+        {
+            // 没有可粘贴的焦点会话：这次粘贴描述的那个光标位置不在了，不再注入。
+            pIME->_CancelPendingStickerPaste();
+            break;
+        }
+        ITfDocumentMgr *pDocMgrFocus = nullptr;
+        ITfContext *pContext = nullptr;
+        if (SUCCEEDED(pIME->_GetThreadMgr()->GetFocus(&pDocMgrFocus)) && pDocMgrFocus)
+        {
+            if (SUCCEEDED(pDocMgrFocus->GetTop(&pContext)) && pContext)
+            {
+                auto *pEditSession = new (std::nothrow) CStickerPasteCancelCompositionEditSession(
+                    pIME, pContext, focusToken, pIME->_CaptureCompositionEpoch());
+                if (pEditSession)
+                {
+                    HRESULT editSessionHr = E_FAIL;
+                    const HRESULT requestHr = pContext->RequestEditSession(
+                        pIME->_GetClientId(), pEditSession, TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, &editSessionHr);
+                    pEditSession->Release();
+                    if (FAILED(requestHr))
+                    {
+                        // 宿主拒绝了会话：组合还开着，注入的 V 会被自己吃掉，干脆不发。
+                        pIME->_CancelPendingStickerPaste();
+                    }
+                }
+                pContext->Release();
+            }
+            pDocMgrFocus->Release();
+        }
+        break;
+    }
+    case WM_StickerPasteSendInput: {
+        pIME->_RunPendingStickerPaste();
         break;
     }
     case WM_CommitCandidate: {

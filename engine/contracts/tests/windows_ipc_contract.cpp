@@ -34,7 +34,7 @@ int main()
     CHECK(FanyImeProtocol::ReservedCapability8 == (1u << 8));
     CHECK(FanyImeWorkerReplyType::Reserved36 == 36);
     CHECK(FanyImeWorkerReplyType::UpdateInstallerReady == 40);
-    CHECK(FanyImeWorkerReplyType::MaxKnown == FanyImeWorkerReplyType::EnglishSensesPageChanged);
+    CHECK(FanyImeWorkerReplyType::MaxKnown == FanyImeWorkerReplyType::PasteClipboard);
     CHECK(FanyImePipeEventType::HideCaretState == 16);
     CHECK(FanyImePipeEventType::HideCaretState != FanyImePipeEventType::HideCandidateWnd);
     CHECK(!FanyImePipeEventType::IsRouteDeactivation(FanyImePipeEventType::HideCaretState));
@@ -166,7 +166,10 @@ int main()
     CHECK(FanyImeWorkerReplyType::HorizontalArrowSelectionChanged == 39);
     CHECK(FanyImeWorkerReplyType::UpdateInstallerReady == 40);
     CHECK(FanyImeWorkerReplyType::Reserved41 == 41);
-    CHECK(FanyImeWorkerReplyType::MaxKnown == FanyImeWorkerReplyType::EnglishSensesPageChanged);
+    // 46 是表情上屏（Server 写入剪贴板后请 TSF 发 Ctrl+V）。18/43/44/45 是退役值，永不复用。
+    CHECK(FanyImeWorkerReplyType::PasteClipboard == 46);
+    CHECK(FanyImeWorkerReplyType::PasteClipboard > FanyImeWorkerReplyType::Reserved45);
+    CHECK(FanyImeWorkerReplyType::MaxKnown == FanyImeWorkerReplyType::PasteClipboard);
     // EnumerationCommaKeysChanged 的载荷：\ 和 / 各一位，两个都没勾按只有 \ 发。
     CHECK(FanyImeEnumerationComma::PayloadFor(true, false) == L'1' &&
           FanyImeEnumerationComma::PayloadFor(false, true) == L'2' &&

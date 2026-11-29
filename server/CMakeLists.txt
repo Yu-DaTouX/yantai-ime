@@ -290,6 +290,11 @@ set(SRC_FILES
     "./src/stickers/sticker_image.h"
     "./src/stickers/sticker_library.cpp"
     "./src/stickers/sticker_library.h"
+    # 表情上屏：剪贴板写入/备份/恢复与通知 TSF 分开，前者能被测试单独链接。
+    "./src/stickers/sticker_paste.cpp"
+    "./src/stickers/sticker_paste.h"
+    "./src/stickers/sticker_paste_tsf.cpp"
+    "./src/stickers/sticker_paste_tsf.h"
     "./src/settings/settings_launcher.cpp"
     "./src/settings/settings_launcher.h"
     "./src/settings/collocation_model.cpp"

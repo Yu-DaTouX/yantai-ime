@@ -421,6 +421,9 @@ struct MonitorState
     HWND hwnd = nullptr;
     std::atomic<bool> running{false};
     DWORD lastSequence = 0;
+    // 我们自己写入的剪贴板序号（表情上屏）。监听线程读到同一个序号就跳过，不记历史；
+    // 只忽略一次，之后别人复制时序号已变。
+    std::atomic<std::uint32_t> ignored_sequence{0};
 };
 
 MonitorState g_monitor;
@@ -435,6 +438,13 @@ void CaptureClipboardText(HWND hwnd)
     const DWORD sequence = GetClipboardSequenceNumber();
     if (sequence == g_monitor.lastSequence)
         return;
+    if (sequence == g_monitor.ignored_sequence.exchange(0))
+    {
+        // 自己刚写进去的那一次（表情上屏）：不记进历史，但要让 lastSequence 跟上，
+        // 免得下一次同一个序号又被当成新内容处理。
+        g_monitor.lastSequence = sequence;
+        return;
+    }
 
     if (!OpenClipboard(hwnd))
         return;
@@ -686,6 +696,11 @@ std::filesystem::file_time_type ClipboardHistory::ConfigWriteTime()
     std::error_code error;
     const auto time = std::filesystem::last_write_time(ConfigPath(), error);
     return error ? std::filesystem::file_time_type{} : time;
+}
+
+void ClipboardHistory::IgnoreSequence(std::uint32_t sequence)
+{
+    g_monitor.ignored_sequence.store(sequence, std::memory_order_release);
 }
 
 void ClipboardMonitor::Start()
