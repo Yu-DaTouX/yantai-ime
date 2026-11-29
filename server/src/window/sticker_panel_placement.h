@@ -15,6 +15,35 @@ inline constexpr int kStickerPanelGapDip = 2;
 // 面板高度约为候选窗的两倍，但至少留出一行缩略图加顶行的空间。
 inline constexpr int kStickerPanelMinHeightDip = 96;
 
+// 一页八张缩略图的排法：正方形格子，一行八格时每格至少 single_row_min，否则两行四格；单格不超过 max_cell。
+struct StickerPanelGridPlan
+{
+    int columns = 8;
+    int rows = 1;
+    float cell = 0.0f;
+};
+
+inline StickerPanelGridPlan PlanStickerPanelGridFor(float content_width, float gap, float max_cell,
+                                                    float single_row_min)
+{
+    StickerPanelGridPlan plan;
+    const float width = (std::max)(content_width, 0.0f);
+    const float singleRow = (width - gap * 7.0f) / 8.0f;
+    if (singleRow >= single_row_min)
+    {
+        plan.columns = 8;
+        plan.rows = 1;
+        plan.cell = (std::min)(singleRow, max_cell);
+    }
+    else
+    {
+        plan.columns = 4;
+        plan.rows = 2;
+        plan.cell = (std::max)(16.0f, (std::min)((width - gap * 3.0f) / 4.0f, max_cell));
+    }
+    return plan;
+}
+
 struct StickerPanelPlacement
 {
     RECT rect{};        // 物理像素，屏幕坐标

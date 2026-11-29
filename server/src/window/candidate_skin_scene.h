@@ -67,8 +67,8 @@ class CandidateEnglishLine : public msimeui::Panel
     float lineHeight_ = 0.0f;
 };
 
-// 候选卡片右上角的「表情 N」角标：命中表情时提示可以按快捷键打开面板。它和挂件一样测量为 0，
-// 不参与卡片布局，所以有无命中、数量变多少都不会改候选窗尺寸；只把一行小字贴到卡片右上角。
+// 候选卡片最下面一行靠右的「表情 N」：命中表情时提示可以按快捷键打开面板。没有命中时高度为 0、
+// 不留行距；有命中时单独占一行，不叠在候选上（横排单行卡片的右上角就是最后一个候选）。
 class CandidateStickerHint : public msimeui::Panel
 {
   public:
@@ -78,7 +78,6 @@ class CandidateStickerHint : public msimeui::Panel
         std::vector<std::wstring> fallbackFontFamilies;
         float fontSize = 11.0f;
         D2D1_COLOR_F color = D2D1::ColorF(0x8E8E93, 0.8f);
-        float padTop = 5.0f;
         float padRight = 5.0f;
     };
 
@@ -103,6 +102,7 @@ class CandidateStickerHint : public msimeui::Panel
     std::shared_ptr<msimeui::TextBlock> label_;
     Appearance appearance_{};
     std::wstring text_;
+    float lineHeight_ = 0.0f;
 };
 
 // 卷轴展开皮肤在候选行右端的展开按钮：收起时画“∨”，展开时画“∧”。按钮贴在槽位的右上角，

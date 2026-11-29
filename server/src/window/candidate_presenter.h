@@ -29,6 +29,9 @@ class CandidatePresenter
     // deriving it from the caret, for when no caret position is known at all.
     // nullptr returns to caret placement; Hide() clears it too.
     void SetPinnedCardOrigin(const POINT *origin);
+    // 不透明卡片在屏幕上的矩形（物理像素）：宿主窗口当前位置加上最近一次摆放时卡片在宿主里的偏移。
+    // 宿主带一圈阴影留白并按 64px 取整，贴着候选窗放东西（表情面板）要用它而不是宿主矩形。
+    bool CardScreenRect(RECT *rect) const;
 
   private:
     CandidatePresenter();
@@ -102,6 +105,8 @@ class CandidatePresenter
     std::string lastSkinFingerprint_;
     int lastHostWidthPx_ = 0;
     int lastHostHeightPx_ = 0;
+    // 卡片相对宿主窗口左上角的位置与尺寸，物理像素；宽为 0 表示还没摆放过。
+    RECT cardInHostPx_{};
     float lastLayoutWidthDip_ = 0.0f;
     float lastLayoutHeightDip_ = 0.0f;
     // Largest card size kept for the current input (preedit + caret + page,

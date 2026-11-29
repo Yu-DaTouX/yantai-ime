@@ -957,6 +957,7 @@ void CandidatePresenter::PlaceAndShow(POINT caret, float widthDip, float heightD
     // card then flashed on the next screen. Cut the host at the work-area edge:
     // nothing can be drawn outside the caret's monitor, whatever DWM pairs up.
     // The card still fits (it was clamped above); only its shadow is trimmed.
+    cardInHostPx_ = {cardLeftPx, cardTopPx, cardLeftPx + cardWidthPx, cardTopPx + cardHeightPx};
     const int hostWidthPx = (std::max)(1, (std::min)(widthPx, monitor.right - x));
     const int hostHeightPx = (std::max)(1, (std::min)(heightPx, monitor.bottom - y));
     // Submission order still decides which stale pairing is likelier. Moving a
@@ -995,6 +996,16 @@ void CandidatePresenter::PlaceAndShow(POINT caret, float widthDip, float heightD
         GetDpiForWindow(hwnd_), GetDpiForSystem(), GetSystemMetrics(SM_REMOTESESSION) ? 1 : 0, caret.x, caret.y,
         hostWidthPx, hostHeightPx, x, y, firstX, firstY, onScreen, x + cardLeftPx, y + cardTopPx, cardWidthPx,
         monitor.left, monitor.top, monitor.right, monitor.bottom);
+}
+
+bool CandidatePresenter::CardScreenRect(RECT *rect) const
+{
+    RECT host{};
+    if (!rect || !hwnd_ || cardInHostPx_.right <= cardInHostPx_.left || !GetWindowRect(hwnd_, &host))
+        return false;
+    *rect = {host.left + cardInHostPx_.left, host.top + cardInHostPx_.top, host.left + cardInHostPx_.right,
+             host.top + cardInHostPx_.bottom};
+    return true;
 }
 
 void CandidatePresenter::ShowFromGlobalState()

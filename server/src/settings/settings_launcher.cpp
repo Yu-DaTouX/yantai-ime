@@ -17,8 +17,16 @@ constexpr UINT kOpenSettingsTranslation = WM_APP + 7;
 constexpr UINT kOpenSettingsStickers = WM_APP + 8;
 constexpr UINT kQuitSettings = WM_APP + 5;
 
+// 工具栏和托盘窗口不激活，Server 自己不在前台；新启动的设置进程照规则拿不到前台，窗口会压在别的
+// 窗口后面。用户刚点了 Server 的窗口，Server 收到了最后一次输入，有资格把前台权限放给下一个进程。
+void AllowNextForeground()
+{
+    AllowSetForegroundWindow(ASFW_ANY);
+}
+
 bool OpenSiblingApplication(const wchar_t *executable_name, const wchar_t *window_class)
 {
+    AllowNextForeground();
     if (window_class)
     {
         if (const HWND existing_window = FindWindowW(window_class, nullptr))
@@ -61,6 +69,7 @@ bool ActivateSettingsWindow(HWND window, UINT message)
 
 bool OpenSettingsApplication()
 {
+    AllowNextForeground();
     if (const HWND existing_window = FindWindowW(kSettingsWindowClass, nullptr))
         return ActivateSettingsWindow(existing_window, kActivateSettings);
 
@@ -69,6 +78,7 @@ bool OpenSettingsApplication()
 
 bool OpenSettingsAboutApplication()
 {
+    AllowNextForeground();
     if (const HWND existing_window = FindWindowW(kSettingsWindowClass, nullptr))
         return ActivateSettingsWindow(existing_window, kOpenSettingsAbout);
 
@@ -87,6 +97,7 @@ bool OpenSettingsAboutApplication()
 
 bool OpenSettingsTranslationApplication()
 {
+    AllowNextForeground();
     if (const HWND existing = FindWindowW(kSettingsWindowClass, nullptr))
         return ActivateSettingsWindow(existing, kOpenSettingsTranslation);
     std::wstring module(32768, L'\0');
@@ -101,6 +112,7 @@ bool OpenSettingsTranslationApplication()
 
 bool OpenSettingsStickersApplication()
 {
+    AllowNextForeground();
     if (const HWND existing = FindWindowW(kSettingsWindowClass, nullptr))
         return ActivateSettingsWindow(existing, kOpenSettingsStickers);
     std::wstring module(32768, L'\0');

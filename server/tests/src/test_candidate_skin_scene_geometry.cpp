@@ -178,7 +178,7 @@ TEST_CASE(candidate_skin_scene_english_line_keeps_selected_padding_and_does_not_
 }
 
 // 「表情 N」角标只是贴在卡片右上角的一行小字：测量为 0，横排、竖排皮肤下都不能改变候选窗尺寸。
-TEST_CASE(candidate_skin_scene_sticker_hint_does_not_change_the_card_size)
+TEST_CASE(candidate_skin_scene_sticker_hint_sits_below_candidates_without_widening)
 {
     for (const std::string skin : {"fluent", "mac", "acrylic"})
     {
@@ -197,7 +197,13 @@ TEST_CASE(candidate_skin_scene_sticker_hint_does_not_change_the_card_size)
             scene.StickerHint()->SetText(L"表情 12");
             const msimeui::SizeF with = scene.Root()->MeasureInLayout({1200, 1200});
             REQUIRE(std::fabs(with.width - without.width) < 0.02f);
-            REQUIRE(std::fabs(with.height - without.height) < 0.02f);
+            REQUIRE(with.height > without.height);
+            // 单独一行、在候选下面：不会压到任何候选上（横排单行时右上角就是最后一个候选）。
+            scene.Root()->ArrangeInLayout({0.0f, 0.0f, with.width, with.height});
+            const msimeui::RectF list = scene.List()->GetBounds();
+            const msimeui::RectF hint = scene.StickerHint()->GetBounds();
+            REQUIRE(hint.y >= list.y + list.height - 0.02f);
+            REQUIRE(hint.height > 0.0f);
 
             // 空文本表示不显示；清除后同样不留位置。
             scene.StickerHint()->SetText(L"");

@@ -9,6 +9,7 @@
 #include "ipc/sticker_panel_key_policy.h"
 #include "utils/window_utils.h"
 #include "window/candidate_menu_placement.h"
+#include "window/candidate_presenter.h"
 #include "window/candidate_skin_palette.h"
 #include "window/sticker_panel_placement.h"
 
@@ -32,12 +33,22 @@ constexpr float kPanelPaddingDip = 12.0f;
 constexpr float kHeaderHeightDip = 24.0f;
 constexpr float kHeaderGapDip = 6.0f;
 constexpr float kCellGapDip = 6.0f;
+// 缩略图格子是正方形，最大这么大；一行八格放不下这么大时改成两行四格。
+constexpr float kMaxCellDip = 80.0f;
+constexpr float kSingleRowMinCellDip = 64.0f;
 constexpr float kHeaderFontSize = 13.0f;
 constexpr float kNumberFontSize = 12.0f;
 // 右键菜单宽度：九字菜单项「这个词别再出这张」能放下，不被省略。
 constexpr float kContextMenuWidthDip = 156.0f;
 
 const wchar_t *const kTabNames[] = {L"匹配", L"最近", L"收藏", L"全部"};
+
+using StickerPanelGrid = stickers::StickerPanelGridPlan;
+
+StickerPanelGrid PlanStickerPanelGrid(float contentWidth)
+{
+    return stickers::PlanStickerPanelGridFor(contentWidth, kCellGapDip, kMaxCellDip, kSingleRowMinCellDip);
+}
 
 D2D1_COLOR_F WithAlpha(D2D1_COLOR_F color, float alpha)
 {
@@ -164,49 +175,66 @@ void StickerPanelPresenter::RebuildScene()
 
     impl_->cells.clear();
     const float rowTop = kHeaderHeightDip + kHeaderGapDip;
-    const float rowHeight = static_cast<float>(impl_->heightDip) - rowTop - kPanelPaddingDip;
-    const float cellWidth =
-        (std::max)(24.0f, (contentWidth - kCellGapDip * 7.0f) / static_cast<float>(FanyImeIpc::kStickerPanelPageSize));
+    const StickerPanelGrid grid = PlanStickerPanelGrid(contentWidth);
+    const float cell = grid.cell;
+    float gridHeight = static_cast<float>(grid.rows) * cell + static_cast<float>(grid.rows - 1) * kCellGapDip;
+    // 格子整体居中，左右留白一样。
+    const float gridLeft = (std::max)(0.0f, (contentWidth - static_cast<float>(grid.columns) * cell -
+                                             static_cast<float>(grid.columns - 1) * kCellGapDip) /
+                                                2.0f);
 
     if (view.entries.empty())
     {
+        gridHeight = kHeaderHeightDip;
         auto empty = std::make_shared<msimeui::TextBlock>(view.hint, kHeaderFontSize, WithAlpha(impl_->text, 0.55f));
         empty->SetEllipsisEnabled(true);
         empty->SetWidth(contentWidth);
-        empty->SetHeight(rowHeight);
+        empty->SetHeight(gridHeight);
         content->AddChildAt(empty, 0.0f, rowTop);
     }
     for (size_t index = 0; index < view.entries.size() && index < FanyImeIpc::kStickerPanelPageSize; ++index)
     {
         const stickers::StickerPanelEntry &entry = view.entries[index];
-        const float x = static_cast<float>(index) * (cellWidth + kCellGapDip);
-        if (view.selected == static_cast<int>(index))
-        {
-            msimeui::Brush selected{};
-            selected.fill = impl_->highlight;
-            selected.radiusX = 6.0f;
-            selected.radiusY = 6.0f;
-            auto background = std::make_shared<msimeui::Border>(selected);
-            background->SetWidth(cellWidth);
-            background->SetHeight(rowHeight);
-            content->AddChildAt(background, x, rowTop);
-        }
+        const int column = static_cast<int>(index) % grid.columns;
+        const int row = static_cast<int>(index) / grid.columns;
+        const float x = gridLeft + static_cast<float>(column) * (cell + kCellGapDip);
+        const float y = rowTop + static_cast<float>(row) * (cell + kCellGapDip);
+        msimeui::Brush cellBrush{};
+        cellBrush.fill = view.selected == static_cast<int>(index) ? impl_->highlight : WithAlpha(impl_->text, 0.04f);
+        cellBrush.radiusX = 6.0f;
+        cellBrush.radiusY = 6.0f;
+        auto background = std::make_shared<msimeui::Border>(cellBrush);
+        background->SetWidth(cell);
+        background->SetHeight(cell);
+        content->AddChildAt(background, x, y);
         if (!entry.path.empty())
         {
-            // msimeui::Image 用 WIC 解首帧（GIF 就是第一帧），按 Uniform 缩进格子。
+            // msimeui::Image 用 WIC 解首帧（GIF 就是第一帧），按 Uniform 缩进正方形格子。
             auto image = std::make_shared<msimeui::Image>(entry.path);
             image->SetStretch(msimeui::ImageStretch::Uniform);
-            image->SetWidth(cellWidth - 8.0f);
-            image->SetHeight(rowHeight - 8.0f);
-            image->SetMargin(msimeui::Thickness{4.0f, 4.0f, 4.0f, 4.0f});
-            content->AddChildAt(image, x, rowTop);
+            image->SetWidth(cell - 8.0f);
+            image->SetHeight(cell - 8.0f);
+            content->AddChildAt(image, x + 4.0f, y + 4.0f);
         }
-        auto number = std::make_shared<msimeui::TextBlock>(entry.label, kNumberFontSize, WithAlpha(impl_->text, 0.75f));
-        number->SetWidth(20.0f);
+        // 序号放在左上角的小底块上，压在图上也看得清。
+        msimeui::Brush badgeBrush{};
+        badgeBrush.fill = WithAlpha(impl_->surface, 0.85f);
+        badgeBrush.radiusX = 4.0f;
+        badgeBrush.radiusY = 4.0f;
+        auto badge = std::make_shared<msimeui::Border>(badgeBrush);
+        badge->SetWidth(16.0f);
+        badge->SetHeight(16.0f);
+        content->AddChildAt(badge, x + 2.0f, y + 2.0f);
+        auto number = std::make_shared<msimeui::TextBlock>(entry.label, kNumberFontSize, WithAlpha(impl_->text, 0.85f));
+        number->SetHorizontalAlignment(msimeui::HorizontalAlignment::Center);
+        number->SetWidth(16.0f);
         number->SetHeight(16.0f);
-        content->AddChildAt(number, x + 3.0f, rowTop + 1.0f);
-        impl_->cells.push_back({x, rowTop, cellWidth, rowHeight, static_cast<int>(index)});
+        content->AddChildAt(number, x + 2.0f, y + 2.0f);
+        // 命中测试用窗口客户区坐标：内容区在外框内边距里面。
+        impl_->cells.push_back({x + kPanelPaddingDip, y + kPanelPaddingDip, cell, cell, static_cast<int>(index)});
     }
+    // 面板高度贴合内容，不留大片空白。
+    impl_->heightDip = static_cast<int>(std::ceil(rowTop + gridHeight + kPanelPaddingDip * 2.0f));
 
     msimeui::Brush card{};
     card.fill = impl_->surface;
@@ -229,16 +257,8 @@ void StickerPanelPresenter::RebuildScene()
 RECT StickerPanelPresenter::PreferredRect(int width_px, int height_px) const
 {
     RECT candidate{};
-    if (::global_hwnd && IsWindow(::global_hwnd) && GetWindowRect(::global_hwnd, &candidate) != FALSE)
-    {
-        // 宿主带一圈阴影留白；卡片本身在中间，去掉左右/上下的留白让面板贴着卡片。
-        const int insetX = static_cast<int>((candidate.right - candidate.left) * 0.03f);
-        const int insetBottom = static_cast<int>((candidate.bottom - candidate.top) * 0.03f);
-        candidate.left += insetX;
-        candidate.right -= insetX;
-        candidate.bottom -= insetBottom;
-    }
-    else
+    // 贴着不透明卡片放，不是带阴影留白、按 64px 取整的宿主：用宿主矩形算会把面板推得太低而翻到上方。
+    if (!CandidatePresenter::Instance().CardScreenRect(&candidate))
     {
         // 没有候选宿主时贴着光标放，至少不跑到屏幕外。
         candidate.left = Global::Point[0];
@@ -285,14 +305,12 @@ void StickerPanelPresenter::Show(const stickers::StickerPanelView &view)
     RECT candidate{};
     const FLOAT dpi = impl_->window->GetDpi();
     const float scale = dpi > 0.0f ? dpi / 96.0f : 1.0f;
-    if (::global_hwnd && GetWindowRect(::global_hwnd, &candidate) != FALSE)
+    if (CandidatePresenter::Instance().CardScreenRect(&candidate))
     {
         impl_->widthDip = (std::max)(stickers::kStickerPanelMinWidthDip,
                                      static_cast<int>(std::lround((candidate.right - candidate.left) / scale)));
-        const int candidateHeightDip = static_cast<int>(std::lround((candidate.bottom - candidate.top) / scale));
-        impl_->heightDip =
-            (std::max)(stickers::kStickerPanelMinHeightDip, stickers::StickerPanelHeightPx(candidateHeightDip, 1.0f));
     }
+    // 高度由 RebuildScene 按格子排法算。
     visible_ = true;
     RebuildScene();
     PlaceAndShow();

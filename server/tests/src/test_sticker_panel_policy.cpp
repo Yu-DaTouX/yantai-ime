@@ -101,3 +101,19 @@ TEST_CASE(sticker_panel_placement_below_or_flipped_above)
     const auto shifted = PlaceStickerPanel(rightCard, workArea, 1.0f, 400, 160);
     REQUIRE_EQ(shifted.rect.right, workArea.right);
 }
+
+// 缩略图格子是正方形：窄面板排成两行四格，宽面板一行八格；单格不超过上限。
+TEST_CASE(sticker_panel_grid_prefers_square_cells)
+{
+    using stickers::PlanStickerPanelGridFor;
+    // 最小宽度 360 减内边距：一行八格只有约 37 DIP，改两行四格。
+    const auto narrow = PlanStickerPanelGridFor(336.0f, 6.0f, 80.0f, 64.0f);
+    REQUIRE(narrow.columns == 4 && narrow.rows == 2);
+    REQUIRE(narrow.cell > 70.0f && narrow.cell <= 80.0f);
+    // 够宽时一行八格，并封顶。
+    const auto wide = PlanStickerPanelGridFor(800.0f, 6.0f, 80.0f, 64.0f);
+    REQUIRE(wide.columns == 8 && wide.rows == 1);
+    REQUIRE(wide.cell == 80.0f);
+    // 宽度不会让格子小到不可用。
+    REQUIRE(PlanStickerPanelGridFor(0.0f, 6.0f, 80.0f, 64.0f).cell >= 16.0f);
+}

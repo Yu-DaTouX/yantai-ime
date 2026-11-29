@@ -408,6 +408,8 @@ CandidateStickerHint::CandidateStickerHint()
     label_->SetTextLayoutPadding({0.0f, 0.0f, 0.0f, 0.0f});
     label_->SetHorizontalAlignment(msimeui::HorizontalAlignment::Trailing);
     AddChild(label_);
+    // 初始没有文字：和英文行一样用上外边距抵掉 body 为它留的行距。
+    SetMargin({0.0f, -kCandidateBodyRowSpacingDip, 0.0f, 0.0f});
 }
 
 void CandidateStickerHint::SetAppearance(const Appearance &appearance)
@@ -425,31 +427,41 @@ void CandidateStickerHint::SetText(std::wstring text)
 {
     if (text == text_)
         return;
+    const bool shownChanged = text.empty() != text_.empty();
     text_ = std::move(text);
     label_->SetText(text_);
-    InvalidateArrange();
+    if (shownChanged)
+        SetMargin({0.0f, text_.empty() ? -kCandidateBodyRowSpacingDip : 0.0f, 0.0f, 0.0f});
+    InvalidateMeasure();
     InvalidateVisual();
 }
 
 msimeui::SizeF CandidateStickerHint::Measure(const msimeui::SizeF & /*availableSize*/)
 {
-    // 和皮肤挂件一样不参与测量：格子尺寸仍由卡片决定，角标不会把候选窗撑大或撑宽。
-    return {0.0f, 0.0f};
+    // 候选下面单独一行，不压任何候选或提示。宽度返回 0：不把候选条撑宽；没有命中时高度也是 0。
+    if (text_.empty())
+    {
+        lineHeight_ = 0.0f;
+        label_->SetHeight(0.0f);
+        return {0.0f, 0.0f};
+    }
+    label_->ClearHeight();
+    lineHeight_ = std::ceil(appearance_.fontSize * 1.45f);
+    return {0.0f, lineHeight_};
 }
 
 void CandidateStickerHint::Arrange(const msimeui::RectF &finalRect)
 {
     bounds_ = finalRect;
-    if (text_.empty() || finalRect.width <= 0.0f)
+    if (text_.empty() || lineHeight_ <= 0.0f || finalRect.width <= 0.0f)
         return;
     label_->ClearWidth();
-    label_->ClearHeight();
-    const msimeui::SizeF size = label_->MeasureInLayout({100000.0f, 100000.0f});
-    const float width = std::ceil(size.width);
-    const float height = std::ceil(size.height);
-    // 贴卡片右上角，内边距跟卡片的正文内边距走；只画字，不占候选位、不改尺寸。
-    label_->ArrangeInLayout({finalRect.x + finalRect.width - appearance_.padRight - width,
-                             finalRect.y + appearance_.padTop, width, height});
+    const msimeui::SizeF size = label_->MeasureInLayout({100000.0f, lineHeight_});
+    const float available = (std::max)(finalRect.width - appearance_.padRight, 1.0f);
+    const float width = (std::min)(std::ceil(size.width), available);
+    // 右对齐，和英文行的「Ctrl+↵」同一条右边。
+    label_->ArrangeInLayout(
+        {finalRect.x + finalRect.width - appearance_.padRight - width, finalRect.y, width, lineHeight_});
 }
 
 void CandidateStickerHint::Render(msimeui::DeviceResources &deviceResources)
@@ -619,8 +631,6 @@ void CandidateSkinScene::Build(bool horizontal, bool pageArrows, bool expandPane
     header_->SetHeight(0.0f);
     englishLine_ = std::make_shared<CandidateEnglishLine>();
     stickerHint_ = std::make_shared<CandidateStickerHint>();
-    stickerHint_->SetHorizontalAlignment(msimeui::HorizontalAlignment::Stretch);
-    stickerHint_->SetVerticalAlignment(msimeui::VerticalAlignment::Stretch);
     list_ = std::make_shared<msimeui::CandidateList>(28.0f);
     list_->SetOnItemActivated([this](size_t index) {
         if (callbacks_.itemActivated)
@@ -685,6 +695,8 @@ void CandidateSkinScene::Build(bool horizontal, bool pageArrows, bool expandPane
     }
     // 英文行固定在候选条最下面一行（横排竖排都是）。
     body_->AddChild(englishLine_);
+    // 「表情 N」在最底下单独一行：横排单行卡片的右上角就是最后一个候选，叠在上面会盖住它。
+    body_->AddChild(stickerHint_);
     msimeui::Brush brush;
     brush.fill = D2D1::ColorF(0x202020);
     brush.stroke = D2D1::ColorF(0x9B9B9B, 0x2E / 255.0f);
@@ -707,8 +719,6 @@ void CandidateSkinScene::Build(bool horizontal, bool pageArrows, bool expandPane
     overlayGrid_->AddChild(skinOverlayBack_, 0, 0);
     overlayGrid_->AddChild(card_, 0, 0);
     overlayGrid_->AddChild(skinOverlayFront_, 0, 0);
-    // 角标最后加：画在卡片与挂件之上，测量为 0，不影响格子尺寸。
-    overlayGrid_->AddChild(stickerHint_, 0, 0);
     cardColumn_ = std::make_shared<msimeui::StackPanel>(0.0f);
     cardColumn_->SetHorizontalAlignment(msimeui::HorizontalAlignment::Leading);
     cardColumn_->SetHorizontalContentAlignment(msimeui::HorizontalAlignment::Stretch);
@@ -1165,14 +1175,13 @@ CandidateSkinScene::Result CandidateSkinScene::Apply(const Settings &settings)
     if (stickerHint_)
     {
         // 「表情 N」是候选的补充提示：字号跟英文行的提示文字一样，颜色用皮肤的次要文字色，
-        // 内边距跟卡片正文对齐，贴在卡片右上角。
+        // 右边距与英文行一致。
         CandidateStickerHint::Appearance hintAppearance;
         hintAppearance.fontFamily = appearance.fontFamily;
         hintAppearance.fallbackFontFamilies = appearance.fallbackFontFamilies;
         hintAppearance.fontSize = (std::max)(10.0f, fontSize * 0.66f);
         hintAppearance.color = WithAlpha(tokens.number, 0.8f);
-        hintAppearance.padTop = contentPadding.top;
-        hintAppearance.padRight = contentPadding.right + appearance.contentPadLeft + appearance.textPadLeft;
+        hintAppearance.padRight = appearance.contentPadLeft + appearance.textPadLeft;
         stickerHint_->SetAppearance(hintAppearance);
     }
     card_->SetMinWidth(cardMinWidthDip);
