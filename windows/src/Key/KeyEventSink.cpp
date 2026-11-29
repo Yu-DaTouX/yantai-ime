@@ -1259,8 +1259,9 @@ CMetasequoiaIME::KeyDownDispatchResult CMetasequoiaIME::_DispatchKeyDown(
             SendKeyEventToUIProcess(&requestId, sendInputStateAction ? inputStateAction : 0);
         if (KeystrokeState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES)
             KeystrokeState.Function = FUNCTION_CANCEL;
+        // 表情面板要候选窗留着：Server 回 NavigationIgnored，和面板里的键一样按 Server 候选键收尾，不取消组合。
         if (KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL)
-            KeystrokeState.Function = FUNCTION_CANCEL;
+            KeystrokeState.Function = FUNCTION_SERVER_CANDIDATE_KEY;
         if (KeystrokeState.Function == FUNCTION_TOGGLE_CHARACTER_SET)
         {
             // No document edit or response is needed. In particular, an ambiguous

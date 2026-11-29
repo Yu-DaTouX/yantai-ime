@@ -1057,9 +1057,9 @@ void CMetasequoiaIME::_DrainOneDeferredKeyDown()
         // it only clears the local composition.
         if (offlineState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES)
             offlineState.Function = FUNCTION_CANCEL;
-        if (offlineState.Function == FUNCTION_TOGGLE_STICKER_PANEL)
-            offlineState.Function = FUNCTION_CANCEL;
-        if (offlineState.Function == FUNCTION_TOGGLE_CHARACTER_SET)
+        // 离线没有面板可开，也不该因此丢掉正在输入的拼音：和字符集开关一样什么都不做。
+        if (offlineState.Function == FUNCTION_TOGGLE_CHARACTER_SET ||
+            offlineState.Function == FUNCTION_TOGGLE_STICKER_PANEL)
         {
             _CompleteDeferredKeyReplay(replayToken);
             return;
