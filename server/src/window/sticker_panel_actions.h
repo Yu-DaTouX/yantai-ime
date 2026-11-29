@@ -1,0 +1,16 @@
+#pragma once
+
+// 表情面板的宿主只负责画，用户动作要回到 Server 的任务层处理（与候选窗的鼠标动作同一条约定）。
+// 定义在 ipc/event_listener_stickers.cpp，实现在那里读写面板状态与表情库。
+
+#include <windows.h>
+
+namespace FanyNamedPipe
+{
+// 面板打开时按 1–8：index 从 0 起，对应本页第几张。
+void CommitStickerPanelItem(int index);
+// 缩略图右键菜单：「这个词别再出这张」与收藏/取消收藏。
+void ShowStickerPanelContextMenu(int index, POINT screen_point);
+// 候选窗隐藏/关闭时面板一起收起，并通知 TSF 恢复面板键本来的去向。
+void CloseStickerPanel();
+} // namespace FanyNamedPipe

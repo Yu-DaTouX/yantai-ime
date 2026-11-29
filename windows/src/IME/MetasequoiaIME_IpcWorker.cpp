@@ -448,6 +448,7 @@ void CMetasequoiaIME::IpcWorkerThread(CMetasequoiaIME *pIME)
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::FocusSessionReady ||
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::UiLessCandidatesChanged ||
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::EnglishSensesPageChanged ||
+                buf.msg_type == Global::DataToTsfWorkerThreadMsgType::StickerPanelChanged ||
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::PasteClipboard ||
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::UpdateInstallerReady)
             {
@@ -499,6 +500,11 @@ void CMetasequoiaIME::IpcWorkerThread(CMetasequoiaIME *pIME)
         {
             // 英文词义清单页打开时，Esc / Backspace 要交给 Server 退回原中文候选（见 _IsKeyEaten）。
             Global::EnglishSensesPageActive.store(buf.data[0] == L'1', std::memory_order_relaxed);
+        }
+        else if (buf.msg_type == Global::DataToTsfWorkerThreadMsgType::StickerPanelChanged)
+        {
+            // 表情面板打开时，面板用到的键要交给 Server 而不是落到本地取消/删字（见 _IsKeyEaten）。
+            Global::StickerPanelActive.store(buf.data[0] == L'1', std::memory_order_relaxed);
         }
         else if (buf.msg_type == Global::DataToTsfWorkerThreadMsgType::PasteClipboard)
         {

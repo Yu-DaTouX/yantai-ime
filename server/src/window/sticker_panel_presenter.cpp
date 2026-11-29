@@ -1,0 +1,364 @@
+// 表情面板宿主：自己一块 WS_POPUP 透明宿主，msimeui 画卡片。位置跟着候选窗走（见
+// sticker_panel_placement.h），候选窗隐藏/关闭面板时由 event_listener_stickers.cpp 调 Hide。
+#include "window/sticker_panel_presenter.h"
+
+#include "config/ime_config.h"
+#include "defines/globals.h"
+#include "ipc/ipc.h"
+#include "ipc/sticker_panel_key_policy.h"
+#include "window/candidate_skin_palette.h"
+#include "window/sticker_panel_placement.h"
+
+#include "msimeui/Controls.h"
+#include "msimeui/DeviceResources.h"
+#include "msimeui/Layout.h"
+#include "msimeui/Scene.h"
+#include "msimeui/Types.h"
+#include "msimeui/Window.h"
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <string>
+#include <windowsx.h>
+
+namespace
+{
+constexpr float kPanelPaddingDip = 12.0f;
+constexpr float kHeaderHeightDip = 24.0f;
+constexpr float kHeaderGapDip = 6.0f;
+constexpr float kCellGapDip = 6.0f;
+constexpr float kHeaderFontSize = 13.0f;
+constexpr float kNumberFontSize = 12.0f;
+
+const wchar_t *const kTabNames[] = {L"匹配", L"最近", L"收藏", L"全部"};
+
+D2D1_COLOR_F WithAlpha(D2D1_COLOR_F color, float alpha)
+{
+    color.a = alpha;
+    return color;
+}
+} // namespace
+
+struct StickerPanelPresenter::Impl
+{
+    std::unique_ptr<msimeui::Window> window;
+    std::unique_ptr<msimeui::Scene> scene;
+    std::shared_ptr<msimeui::OverlayPanel> root;
+    stickers::StickerPanelView view;
+    int widthDip = stickers::kStickerPanelMinWidthDip;
+    int heightDip = stickers::kStickerPanelMinHeightDip;
+    // 每一项缩略图在窗口客户区里的位置（DIP），命中测试用。
+    struct CellRect
+    {
+        float x = 0.0f;
+        float y = 0.0f;
+        float width = 0.0f;
+        float height = 0.0f;
+        int index = 0;
+    };
+    std::vector<CellRect> cells;
+    bool paletteValid = false;
+    D2D1_COLOR_F surface = D2D1::ColorF(D2D1::ColorF::White);
+    D2D1_COLOR_F border = D2D1::ColorF(0xDDDDDD);
+    D2D1_COLOR_F text = D2D1::ColorF(0x222222);
+    D2D1_COLOR_F highlight = D2D1::ColorF(0x000000, 0.08f);
+};
+
+StickerPanelPresenter &StickerPanelPresenter::Instance()
+{
+    static StickerPanelPresenter instance;
+    return instance;
+}
+
+StickerPanelPresenter::StickerPanelPresenter() : impl_(std::make_unique<Impl>())
+{
+}
+
+StickerPanelPresenter::~StickerPanelPresenter() = default;
+
+bool StickerPanelPresenter::Bind(HWND hwnd)
+{
+    if (!hwnd)
+        return false;
+    hwnd_ = hwnd;
+    impl_->window = std::make_unique<msimeui::Window>(L"metasequoiaime_windows", L"sticker-panel", 1, 1);
+    if (!impl_->window->AdoptExistingHwnd(hwnd))
+    {
+        impl_->window.reset();
+        hwnd_ = nullptr;
+        return false;
+    }
+    impl_->window->SetStealFocusOnClick(false);
+    bound_ = true;
+    return true;
+}
+
+bool StickerPanelPresenter::IsBound() const
+{
+    return bound_;
+}
+
+bool StickerPanelPresenter::IsVisible() const
+{
+    return visible_;
+}
+
+// 候选皮肤的底色、描边、文字色；高亮色是文字色压低透明度的底，低调但不和普通项混淆。
+void StickerPanelPresenter::ApplyPalette()
+{
+    const bool light = ResolveConfiguredTheme(GetConfiguredThemeCand()) == "light";
+    const CandidateSkinPalette palette =
+        ResolveCandidateSkinPalette(GetConfiguredCandidateSkin(), light, GetConfiguredCandidateTextColor());
+    impl_->surface = palette.surface;
+    impl_->border = palette.border;
+    impl_->text = palette.text;
+    impl_->highlight = WithAlpha(palette.text, 0.12f);
+    impl_->paletteValid = true;
+}
+
+void StickerPanelPresenter::RebuildScene()
+{
+    if (!impl_->window)
+        return;
+    if (!impl_->paletteValid)
+        ApplyPalette();
+
+    const stickers::StickerPanelView &view = impl_->view;
+    auto root = std::make_shared<msimeui::OverlayPanel>();
+    auto content = std::make_shared<msimeui::OverlayPanel>();
+
+    // 顶行：匹配词、四个页签（只有当前页签用正文色）、页码。
+    std::wstring header = view.term;
+    header += L"    ";
+    for (int tab = 0; tab < static_cast<int>(FanyImeIpc::kStickerPanelTabCount); ++tab)
+    {
+        if (tab > 0)
+            header += L"  ·  ";
+        header += kTabNames[tab];
+    }
+    header += L"    ";
+    header += std::to_wstring(view.page) + L"/" + std::to_wstring((std::max)(1, view.page_count));
+    const float contentWidth = static_cast<float>(impl_->widthDip) - kPanelPaddingDip * 2.0f;
+    auto headerBlock = std::make_shared<msimeui::TextBlock>(header, kHeaderFontSize, impl_->text);
+    headerBlock->SetEllipsisEnabled(true);
+    headerBlock->SetWidth(contentWidth);
+    headerBlock->SetHeight(kHeaderHeightDip);
+    content->AddChildAt(headerBlock, 0.0f, 0.0f);
+
+    impl_->cells.clear();
+    const float rowTop = kHeaderHeightDip + kHeaderGapDip;
+    const float rowHeight = static_cast<float>(impl_->heightDip) - rowTop - kPanelPaddingDip;
+    const float cellWidth = (std::max)(
+        24.0f, (contentWidth - kCellGapDip * 7.0f) / static_cast<float>(FanyImeIpc::kStickerPanelPageSize));
+
+    if (view.entries.empty())
+    {
+        auto empty = std::make_shared<msimeui::TextBlock>(view.hint, kHeaderFontSize, WithAlpha(impl_->text, 0.55f));
+        empty->SetEllipsisEnabled(true);
+        empty->SetWidth(contentWidth);
+        empty->SetHeight(rowHeight);
+        content->AddChildAt(empty, 0.0f, rowTop);
+    }
+    for (size_t index = 0; index < view.entries.size() && index < FanyImeIpc::kStickerPanelPageSize; ++index)
+    {
+        const stickers::StickerPanelEntry &entry = view.entries[index];
+        const float x = static_cast<float>(index) * (cellWidth + kCellGapDip);
+        if (view.selected == static_cast<int>(index))
+        {
+            msimeui::Brush selected{};
+            selected.fill = impl_->highlight;
+            selected.radiusX = 6.0f;
+            selected.radiusY = 6.0f;
+            auto background = std::make_shared<msimeui::Border>(selected);
+            background->SetWidth(cellWidth);
+            background->SetHeight(rowHeight);
+            content->AddChildAt(background, x, rowTop);
+        }
+        if (!entry.path.empty())
+        {
+            // msimeui::Image 用 WIC 解首帧（GIF 就是第一帧），按 Uniform 缩进格子。
+            auto image = std::make_shared<msimeui::Image>(entry.path);
+            image->SetStretch(msimeui::ImageStretch::Uniform);
+            image->SetWidth(cellWidth - 8.0f);
+            image->SetHeight(rowHeight - 8.0f);
+            image->SetMargin(msimeui::Thickness{4.0f, 4.0f, 4.0f, 4.0f});
+            content->AddChildAt(image, x, rowTop);
+        }
+        auto number = std::make_shared<msimeui::TextBlock>(entry.label, kNumberFontSize, WithAlpha(impl_->text, 0.75f));
+        number->SetWidth(20.0f);
+        number->SetHeight(16.0f);
+        content->AddChildAt(number, x + 3.0f, rowTop + 1.0f);
+        impl_->cells.push_back({x, rowTop, cellWidth, rowHeight, static_cast<int>(index)});
+    }
+
+    msimeui::Brush card{};
+    card.fill = impl_->surface;
+    card.stroke = impl_->border;
+    card.strokeWidth = 1.0f;
+    card.radiusX = 8.0f;
+    card.radiusY = 8.0f;
+    auto frame = std::make_shared<msimeui::Border>(card);
+    frame->SetChild(content);
+    frame->SetWidth(static_cast<float>(impl_->widthDip));
+    frame->SetHeight(static_cast<float>(impl_->heightDip));
+    frame->SetPadding(
+        msimeui::Thickness{kPanelPaddingDip, kPanelPaddingDip, kPanelPaddingDip, kPanelPaddingDip});
+    root->AddChildAt(frame, 0.0f, 0.0f);
+    impl_->root = root;
+    impl_->scene = std::make_unique<msimeui::Scene>();
+    impl_->scene->SetRoot(root);
+    impl_->window->SetScene(std::move(impl_->scene));
+}
+
+RECT StickerPanelPresenter::PreferredRect(int width_px, int height_px) const
+{
+    RECT candidate{};
+    if (::global_hwnd && IsWindow(::global_hwnd) &&
+        GetWindowRect(::global_hwnd, &candidate) != FALSE)
+    {
+        // 宿主带一圈阴影留白；卡片本身在中间，去掉左右/上下的留白让面板贴着卡片。
+        const int insetX = static_cast<int>((candidate.right - candidate.left) * 0.03f);
+        const int insetBottom = static_cast<int>((candidate.bottom - candidate.top) * 0.03f);
+        candidate.left += insetX;
+        candidate.right -= insetX;
+        candidate.bottom -= insetBottom;
+    }
+    else
+    {
+        // 没有候选宿主时贴着光标放，至少不跑到屏幕外。
+        candidate.left = Global::Point[0];
+        candidate.top = Global::Point[1];
+        candidate.right = candidate.left + width_px;
+        candidate.bottom = candidate.top + 1;
+    }
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    const HMONITOR handle = MonitorFromRect(&candidate, MONITOR_DEFAULTTONEAREST);
+    RECT workArea = candidate;
+    if (handle && GetMonitorInfoW(handle, &monitor))
+        workArea = monitor.rcWork;
+
+    const FLOAT scale = impl_->window ? impl_->window->GetDpi() / 96.0f : 1.0f;
+    return stickers::PlaceStickerPanel(candidate, workArea, scale, width_px, height_px).rect;
+}
+
+void StickerPanelPresenter::PlaceAndShow()
+{
+    if (!bound_ || !hwnd_ || !impl_->window)
+        return;
+    const FLOAT dpi = impl_->window->GetDpi();
+    const float scale = dpi > 0.0f ? dpi / 96.0f : 1.0f;
+    impl_->widthDip = (std::max)(stickers::kStickerPanelMinWidthDip, impl_->widthDip);
+    impl_->heightDip = (std::max)(stickers::kStickerPanelMinHeightDip, impl_->heightDip);
+    const int widthPx = static_cast<int>(std::lround(impl_->widthDip * scale));
+    const int heightPx = static_cast<int>(std::lround(impl_->heightDip * scale));
+    const RECT target = PreferredRect(widthPx, heightPx);
+    SetWindowPos(hwnd_, HWND_TOPMOST, target.left, target.top, target.right - target.left,
+                 target.bottom - target.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    impl_->window->Invalidate();
+    UpdateWindow(hwnd_);
+}
+
+void StickerPanelPresenter::Show(const stickers::StickerPanelView &view)
+{
+    if (!bound_ || !hwnd_)
+        return;
+    impl_->view = view;
+    // 宽度同候选窗（最小 360 DIP），高度约为候选窗的两倍（设计稿第 2.1 节）。
+    RECT candidate{};
+    const FLOAT dpi = impl_->window->GetDpi();
+    const float scale = dpi > 0.0f ? dpi / 96.0f : 1.0f;
+    if (::global_hwnd && GetWindowRect(::global_hwnd, &candidate) != FALSE)
+    {
+        impl_->widthDip = (std::max)(stickers::kStickerPanelMinWidthDip,
+                                     static_cast<int>(std::lround((candidate.right - candidate.left) / scale)));
+        const int candidateHeightDip = static_cast<int>(std::lround((candidate.bottom - candidate.top) / scale));
+        impl_->heightDip =
+            (std::max)(stickers::kStickerPanelMinHeightDip, stickers::StickerPanelHeightPx(candidateHeightDip, 1.0f));
+    }
+    visible_ = true;
+    RebuildScene();
+    PlaceAndShow();
+}
+
+void StickerPanelPresenter::Hide()
+{
+    visible_ = false;
+    impl_->cells.clear();
+    if (hwnd_)
+        ShowWindow(hwnd_, SW_HIDE);
+}
+
+void StickerPanelPresenter::Present()
+{
+    if (!visible_ || !impl_->window || !hwnd_)
+        return;
+    msimeui::DeviceResources &resources = impl_->window->GetDeviceResources();
+    RECT client{};
+    GetClientRect(hwnd_, &client);
+    const UINT width = static_cast<UINT>((std::max)(1L, client.right));
+    const UINT height = static_cast<UINT>((std::max)(1L, client.bottom));
+    if (!resources.EnsureForComposition(hwnd_))
+        return;
+    resources.Resize(width, height);
+    resources.BeginFrame();
+    if (!resources.BeginDraw())
+        return;
+    ID2D1RenderTarget *target = resources.GetRenderTarget();
+    target->Clear(D2D1::ColorF(0, 0.0f));
+    if (msimeui::Scene *scene = impl_->window->GetScene())
+    {
+        const float dpi = impl_->window->GetDpi();
+        scene->EnsureLayout({msimeui::PixelsToDips(static_cast<float>(width), dpi),
+                             msimeui::PixelsToDips(static_cast<float>(height), dpi)});
+        scene->Render(resources);
+    }
+    if (resources.EndDraw() == D2DERR_RECREATE_TARGET)
+    {
+        resources.DiscardTarget();
+        return;
+    }
+    resources.Present();
+}
+
+int StickerPanelPresenter::HitTestItem(POINT screen_point) const
+{
+    if (!visible_ || !hwnd_ || !impl_->window)
+        return -1;
+    POINT client = screen_point;
+    ScreenToClient(hwnd_, &client);
+    const msimeui::PointF dip = impl_->window->ClientPixelsToDips(client);
+    for (const auto &cell : impl_->cells)
+    {
+        if (dip.x >= cell.x && dip.x <= cell.x + cell.width && dip.y >= cell.y && dip.y <= cell.y + cell.height)
+            return cell.index;
+    }
+    return -1;
+}
+
+bool StickerPanelPresenter::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (!bound_ || !impl_->window)
+        return false;
+    switch (message)
+    {
+    case WM_ERASEBKGND:
+        return true;
+    case WM_PAINT: {
+        PAINTSTRUCT ps{};
+        BeginPaint(hwnd_, &ps);
+        Present();
+        EndPaint(hwnd_, &ps);
+        return true;
+    }
+    case WM_SIZE:
+        return true;
+    case WM_DPICHANGED:
+        if (visible_)
+            PlaceAndShow();
+        return true;
+    default:
+        return false;
+    }
+}

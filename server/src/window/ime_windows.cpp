@@ -3,6 +3,8 @@
 #include "ipc/ipc.h"
 #include "ime_windows.h"
 #include "window/candidate_presenter.h"
+#include "window/sticker_panel_presenter.h"
+#include "window/sticker_panel_actions.h"
 #include "window/floating_toolbar_placement.h"
 #include "window/floating_toolbar_presenter.h"
 #include "window/tray_menu_presenter.h"
@@ -15,6 +17,7 @@
 #include <fmt/xchar.h>
 #include "utils/window_utils.h"
 #include <dwmapi.h>
+#include <windowsx.h>
 #include "ipc/event_listener.h"
 #include "window_hook.h"
 #include "window/caret_state_indicator.h"
@@ -392,6 +395,28 @@ int CreateCandidateWindow(HINSTANCE hInstance)
     FanyNamedPipe::RegisterStatusSnapshotWindow(hwnd_ftb);
     FloatingToolbarPresenter::Instance().Bind(hwnd_ftb);
 
+    // 表情面板宿主：只有用户按快捷键时才显示，创建时先藏起来。
+    HWND hwnd_sticker = CreateWindowEx( //
+        dwExStyle,                      //
+        szWindowClass,                  //
+        lpWindowNameSticker,            //
+        WS_POPUP,                       //
+        0,                              //
+        0,                              //
+        1,                              //
+        1,                              //
+        nullptr,                        //
+        nullptr,                        //
+        hInstance,                      //
+        nullptr                         //
+    );                                  //
+    if (hwnd_sticker)
+    {
+        ::global_hwnd_sticker = hwnd_sticker;
+        StickerPanelPresenter::Instance().Bind(hwnd_sticker);
+        ShowWindow(hwnd_sticker, SW_HIDE);
+    }
+
     // Cloaked show: the hosts are on a real monitor but invisible to the user
     // until their presenters uncloak them.
     ShowHostWindowCloaked(hwnd_cand);
@@ -491,6 +516,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
     {
         return WndProcCaretStateWindow(hwnd, message, wParam, lParam);
     }
+    /* 表情面板窗口 */
+    if (hwnd == ::global_hwnd_sticker)
+    {
+        return WndProcStickerWindow(hwnd, message, wParam, lParam);
+    }
 
     return DefWindowProc(hwnd, message, wParam, lParam);
 }
@@ -506,6 +536,36 @@ void DiscardPendingCaretStateRequests(HWND hwnd)
         delete reinterpret_cast<POINT *>(pending.lParam);
 }
 } // namespace
+
+// 表情面板：画由 presenter 负责，点击与右键回到任务层（见 ipc/event_listener_stickers.cpp）。
+LRESULT CALLBACK WndProcStickerWindow(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (StickerPanelPresenter::Instance().HandleMessage(message, wParam, lParam))
+        return message == WM_ERASEBKGND ? 1 : 0;
+
+    switch (message)
+    {
+    case WM_LBUTTONUP: {
+        POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        ClientToScreen(hwnd, &point);
+        const int index = StickerPanelPresenter::Instance().HitTestItem(point);
+        if (index >= 0)
+            FanyNamedPipe::CommitStickerPanelItem(index);
+        return 0;
+    }
+    case WM_RBUTTONUP: {
+        POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        ClientToScreen(hwnd, &point);
+        const int index = StickerPanelPresenter::Instance().HitTestItem(point);
+        if (index >= 0)
+            FanyNamedPipe::ShowStickerPanelContextMenu(index, point);
+        return 0;
+    }
+    default:
+        break;
+    }
+    return DefWindowProc(hwnd, message, wParam, lParam);
+}
 
 LRESULT CALLBACK WndProcCaretStateWindow(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {

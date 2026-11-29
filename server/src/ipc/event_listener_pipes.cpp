@@ -485,7 +485,8 @@ void MainPipeClientThread(HANDLE clientPipe, uint64_t handlerId)
 
         if (pipeData.event_type == FanyImePipeEventType::InputStateAction &&
             (!ClientNegotiatedInputStateShortcuts(clientId) ||
-             pipeData.keycode != static_cast<unsigned>(FanyImeInputStateShortcuts::Action::EnglishCandidates)))
+             (pipeData.keycode != static_cast<unsigned>(FanyImeInputStateShortcuts::Action::EnglishCandidates) &&
+              pipeData.keycode != static_cast<unsigned>(FanyImeInputStateShortcuts::Action::StickerPanel))))
             continue;
 
         PipeClientActivation activation = GetActivePipeClient();

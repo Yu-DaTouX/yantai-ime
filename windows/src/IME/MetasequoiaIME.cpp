@@ -973,6 +973,8 @@ STDAPI CMetasequoiaIME::Deactivate()
     _ClearDeferredKeyDowns();
     // 英文词义清单页属于这一会话，失活后不会再收到它的关闭帧，先复位。
     Global::EnglishSensesPageActive.store(false, std::memory_order_relaxed);
+    // 表情面板同理：失活后它也关着，按键恢复本来的本地行为。
+    Global::StickerPanelActive.store(false, std::memory_order_relaxed);
     MarkNamedpipeFocusLost();
     FlushNamedpipeImeDeactivation(deactivatedFocusToken);
     _ClearPendingIpcRequests();

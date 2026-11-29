@@ -851,8 +851,24 @@ void HandleImeKey(uint64_t client_id, uint64_t activation_epoch, uint64_t reques
     // MainPipeClientThread only enqueues this from a negotiated client with a known action.
     if (namedpipeData.event_type == FanyImePipeEventType::InputStateAction)
     {
+        // 表情面板的快捷键：候选窗还在，不能像英文切换那样清掉组合，回一条什么都不做的回复即可。
+        if (Global::Keycode == static_cast<unsigned>(FanyImeInputStateShortcuts::Action::StickerPanel))
+        {
+            ToggleStickerPanel();
+            Global::MsgTypeToTsf = Global::DataFromServerMsgType::NavigationIgnored;
+            SendCurrentDataToClient(client_id, activation_epoch, request_id);
+            return;
+        }
         SetEnglishInputMode(!g_english_input_mode);
         ClearState();
+        return;
+    }
+
+    // 表情面板打开时，面板用到的键先由面板处理；不归面板的键（如没有搜索词时的 Backspace）继续往下走。
+    if (HandleStickerPanelKey(Global::Keycode, namedpipeData.wch))
+    {
+        Global::MsgTypeToTsf = Global::DataFromServerMsgType::NavigationIgnored;
+        SendCurrentDataToClient(client_id, activation_epoch, request_id);
         return;
     }
 

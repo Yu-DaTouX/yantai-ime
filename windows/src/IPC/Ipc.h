@@ -295,6 +295,9 @@ inline std::atomic<FanyImeVModeInput::Trigger> VModeTrigger{FanyImeVModeInput::T
 // 英文词义清单页打开中（Server 发 EnglishSensesPageChanged）。开着时候选态的 Esc / Backspace
 // 交给 Server（只退回中文候选、不取消组合也不删字符），收到下一个焦点会话或开关帧后复位。
 inline std::atomic_bool EnglishSensesPageActive{false};
+// 表情面板打开中（Server 发 StickerPanelChanged）。开着时面板用到的键（1–8、←/→、PageUp/PageDown、
+// Tab、Esc、字母、Backspace）交给 Server；关闭后恢复本来的本地行为。
+inline std::atomic_bool StickerPanelActive{false};
 // Enabled only after a supporting Server sends the persisted setting.
 inline std::atomic_bool CapsLockEnabled{false};
 

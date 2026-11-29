@@ -13,11 +13,14 @@ inline WCHAR lpWindowNameMenu[] = L"metaseuqoiaimemenuwnd";
 /* floating toolbar 窗口 */
 inline WCHAR lpWindowNameFtb[] = L"metaseuqoiaimeftbwnd";
 inline WCHAR lpWindowNameCaretState[] = L"metasequoiaimecaretstatewnd";
+/* 表情面板窗口 */
+inline WCHAR lpWindowNameSticker[] = L"metasequoiaimestickerwnd";
 
 LRESULT RegisterCandidateWindowMessage();
 LRESULT RegisterIMEWindowsClass(WNDCLASSEX &, HINSTANCE);
 int CreateCandidateWindow(HINSTANCE);
 LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
+LRESULT CALLBACK WndProcStickerWindow(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 LRESULT CALLBACK WndProcCandWindow(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 LRESULT CALLBACK WndProcMenuWindow(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 // Last language-bar icon rectangle, retained for menu remeasurement and DPI changes

@@ -758,6 +758,8 @@ void PushUiLessCandidatesToOwner()
 
 void ClearState()
 {
+    // 候选都没了就谈不上表情面板：先关掉它（会通知 TSF 恢复这些键的本来的去向）。
+    CloseStickerPanel();
     // 清单页的开关要先告诉候选属主，下面的 ClearCandidateUiOwner 之后就没有对象可发了。
     if (g_english_senses_page_active)
     {

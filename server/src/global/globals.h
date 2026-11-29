@@ -286,6 +286,10 @@ inline void PublishRenderedCandidatePageGeneration(std::uint64_t generation)
     candidate_render_cv.notify_all();
 }
 
+// 候选窗角标「表情 N」的 N：混输后台线程按首选候选的最后一个词查到的表情数，0 表示不显示。
+// 只在任务线程写完再让窗口线程读，用 relaxed 原子够了。
+inline std::atomic<int> sticker_candidate_hint_count{0};
+
 inline void SetCandidateWindowRenderedVisible(bool visible)
 {
     {

@@ -89,6 +89,8 @@ enum KEYSTROKE_FUNCTION
 
     // Server-authoritative composition text and language destination.
     FUNCTION_TOGGLE_ENGLISH_CANDIDATES,
+    // 表情面板（[keybindings] sticker_panel）：有候选窗时打开/关闭，Server 端处理。
+    FUNCTION_TOGGLE_STICKER_PANEL,
 
     // Plain Left / Right while a horizontal candidate window is shown (UsesHorizontalArrowSelection): the Server
     // either moves the highlight or moves the caret and answers with the authoritative caret. Append-only, like

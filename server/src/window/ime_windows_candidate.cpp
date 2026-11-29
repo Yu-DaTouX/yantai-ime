@@ -7,6 +7,7 @@
 #include "ipc/ipc.h"
 #include "ime_windows.h"
 #include "window/candidate_presenter.h"
+#include "window/sticker_panel_actions.h"
 #include "window/floating_toolbar_presenter.h"
 #include "window/caret_fallback.h"
 #include "stickers/sticker_paste.h"
@@ -351,6 +352,8 @@ LRESULT CALLBACK WndProcCandWindow(HWND hwnd, UINT message, WPARAM wParam, LPARA
         CAND_DIAG_LOGF(L"hide message begin {}", DescribeCandidateHostState());
         ::is_global_wnd_cand_shown = false;
         Global::SetCandidateWindowRenderedVisible(false);
+        // 候选窗没了，表情面板也留在屏幕上就没有意义了；先关面板，再藏候选。
+        FanyNamedPipe::CloseStickerPanel();
         g_last_rendered_candidate_signature.clear();
         KillTimer(hwnd, TIMER_ID_CANDIDATE_MOVE_SETTLE);
         g_candidate_session_anchor_valid = false;

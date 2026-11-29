@@ -207,6 +207,9 @@ void ApplyMixedCandidates(MixedCandidates::Result result, const std::string &inp
         return;
     }
 
+    // 表情角标：命中数只影响候选窗角上那行小字，不改变候选本身。
+    Global::sticker_candidate_hint_count.store(static_cast<int>(result.sticker_count), std::memory_order_relaxed);
+
     auto &items = Global::candidate_ui.items;
     const size_t size_before = items.size();
     bool changed = false;

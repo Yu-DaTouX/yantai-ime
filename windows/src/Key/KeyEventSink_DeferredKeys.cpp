@@ -412,6 +412,15 @@ bool CMetasequoiaIME::_ClassifyDeferredKeyDown(_In_ ITfContext *pContext, WPARAM
         keyState->Function = FUNCTION_TOGGLE_ENGLISH_CANDIDATES;
         return true;
     }
+    // 表情面板的快捷键只在候选窗显示时吃键，没有组合时留给宿主程序。
+    if (projectedImeOpen && !_serverUnavailableFallbackActive && !_IsKeyboardDisabled() &&
+        IsStickerPanelToggle(*classifiedCode, capturedModifiers) &&
+        (_deferredKeyProjectionValid ? _deferredProjectedCandidateActive : _candidateMode == CANDIDATE_ORIGINAL))
+    {
+        keyState->Category = CATEGORY_CANDIDATE;
+        keyState->Function = FUNCTION_TOGGLE_STICKER_PANEL;
+        return true;
+    }
 
     // 同上：英文行上屏/展开全部词义也要在这条 Ctrl/Alt 拦截之前分类，否则这颗键会被交还给应用。
     const bool projectedCandidateActive =
@@ -424,6 +433,15 @@ bool CMetasequoiaIME::_ClassifyDeferredKeyDown(_In_ ITfContext *pContext, WPARAM
                                        IsEnglishSensesShortcut(*classifiedCode, capturedModifiers))) ||
          (!_serverUnavailableFallbackActive && projectedInputActive &&
           IsPinyinCommitShortcut(*classifiedCode, capturedModifiers))))
+    {
+        keyState->Category = CATEGORY_CANDIDATE;
+        keyState->Function = FUNCTION_SERVER_CANDIDATE_KEY;
+        return true;
+    }
+
+    // 表情面板打开时，面板用到的键交给 Server（与同步路径一致）。
+    if (projectedImeOpen && Global::StickerPanelActive.load(std::memory_order_relaxed) && projectedCandidateActive &&
+        key_route_policy::IsStickerPanelKey(*classifiedCode, capturedModifiers & 0b00000111u))
     {
         keyState->Category = CATEGORY_CANDIDATE;
         keyState->Function = FUNCTION_SERVER_CANDIDATE_KEY;
@@ -663,7 +681,8 @@ bool CMetasequoiaIME::_QueueDeferredKeyDown(_In_ ITfContext *pContext, WPARAM wP
 {
     // Repeats are owned but do not enqueue another global configuration toggle.
     if ((keyState.Function == FUNCTION_TOGGLE_CHARACTER_SET ||
-         keyState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES) &&
+         keyState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES ||
+         keyState.Function == FUNCTION_TOGGLE_STICKER_PANEL) &&
         (lParam & 0x40000000) != 0)
         return true;
     if (pContext == nullptr || !_DeferredKeyQueueHasCapacity())
@@ -1037,6 +1056,8 @@ void CMetasequoiaIME::_DrainOneDeferredKeyDown()
         // The English-candidate toggle cannot switch Server modes offline;
         // it only clears the local composition.
         if (offlineState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES)
+            offlineState.Function = FUNCTION_CANCEL;
+        if (offlineState.Function == FUNCTION_TOGGLE_STICKER_PANEL)
             offlineState.Function = FUNCTION_CANCEL;
         if (offlineState.Function == FUNCTION_TOGGLE_CHARACTER_SET)
         {
