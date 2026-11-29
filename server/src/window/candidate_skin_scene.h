@@ -34,6 +34,9 @@ class CandidateEnglishLine : public msimeui::Panel
         D2D1_COLOR_F hintColor = D2D1::ColorF(0x8E8E93, 0.72f);
         float padLeft = 5.0f;
         float padRight = 5.0f;
+        // 右侧笑脸图标的直径；只在场景要求显示时占用宽度。
+        float stickerIconSize = 12.0f;
+        float stickerGap = 4.0f;
     };
 
     CandidateEnglishLine();
@@ -41,6 +44,17 @@ class CandidateEnglishLine : public msimeui::Panel
     void SetAppearance(const Appearance &appearance);
     void SetContent(std::wstring word, std::wstring pos, std::wstring hint);
     void SetLineVisible(bool visible);
+    // 英文行右侧是否给笑脸让出一列；hint（Ctrl+↵）相应左移，词义宽度减少，不压字、不加高。
+    void SetStickerIconVisible(bool visible);
+    bool IsStickerIconVisible() const
+    {
+        return stickerIconVisible_;
+    }
+    // 笑脸在本行坐标系里的矩形；不可见时为空。场景用它决定图标画在哪。
+    const msimeui::RectF &GetStickerIconBounds() const
+    {
+        return stickerIconBounds_;
+    }
     const Appearance &GetAppearance() const
     {
         return appearance_;
@@ -64,7 +78,56 @@ class CandidateEnglishLine : public msimeui::Panel
     std::shared_ptr<msimeui::TextBlock> hint_;
     Appearance appearance_{};
     bool visible_ = false;
+    bool stickerIconVisible_ = false;
+    msimeui::RectF stickerIconBounds_{};
     float lineHeight_ = 0.0f;
+};
+
+// 候选窗里的表情入口：一个很小的笑脸。英文行在时贴在那行右端（Ctrl+↵ 右边），没有英文行时
+// 放在候选行最右边；位置由场景给的回调算，自己只负责画和收鼠标。它测量为 0，不改变卡片尺寸。
+class CandidateStickerSmiley : public msimeui::Visual
+{
+  public:
+    struct Appearance
+    {
+        // 颜色跟随皮肤的次要文字色。
+        D2D1_COLOR_F color = D2D1::ColorF(0x8E8E93, 0.8f);
+        float strokeWidth = 1.2f;
+    };
+
+    void SetAppearance(const Appearance &appearance);
+    void SetVisible(bool visible);
+    bool IsVisible() const
+    {
+        return visible_;
+    }
+    void SetOnClick(std::function<void()> handler);
+    // 每次 Arrange 时向场景要一次位置（场景的控件已经排好，能读到英文行 / 候选行的实际几何）。
+    void SetPlacement(std::function<msimeui::RectF()> placement);
+
+    msimeui::SizeF Measure(const msimeui::SizeF &availableSize) override;
+    void Arrange(const msimeui::RectF &finalRect) override;
+    void Render(msimeui::DeviceResources &deviceResources) override;
+    bool HitTest(const msimeui::PointF &point) const override;
+    bool OnMouseDown(const POINT &point, WPARAM keyState) override;
+    bool OnMouseUp(const POINT &point, WPARAM keyState) override;
+    bool OnMouseMove(const POINT &point, WPARAM keyState) override;
+    void OnMouseLeave() override;
+    HCURSOR GetCursor() const override;
+
+  private:
+    msimeui::RectF Box() const
+    {
+        return box_;
+    }
+
+    Appearance appearance_{};
+    bool visible_ = false;
+    bool hovered_ = false;
+    bool pressed_ = false;
+    msimeui::RectF box_{};
+    std::function<msimeui::RectF()> placement_;
+    std::function<void()> onClick_;
 };
 
 // 卷轴展开皮肤在候选行右端的展开按钮：收起时画“∨”，展开时画“∧”。按钮贴在槽位的右上角，
@@ -214,6 +277,8 @@ class CandidateSkinScene
         std::function<void(bool next)> pageArrow;
         std::function<void()> expandToggle;
         std::function<void(size_t)> gridItemActivated;
+        // 点了候选窗里的笑脸：打开表情面板（等同 Ctrl+Shift+B）。
+        std::function<void()> stickerSmiley;
     };
 
     // 套完皮肤后调用方要知道的结果。
@@ -270,6 +335,10 @@ class CandidateSkinScene
     {
         return englishLine_;
     }
+    const std::shared_ptr<CandidateStickerSmiley> &StickerSmiley() const
+    {
+        return stickerSmiley_;
+    }
     const std::shared_ptr<msimeui::CandidateList> &List() const
     {
         return list_;
@@ -301,6 +370,8 @@ class CandidateSkinScene
 
   private:
     void Build(bool horizontal, bool pageArrows, bool expandPanel);
+    // 笑脸在卡片内容坐标系里的位置；英文行在时用英文行右端，否则用候选行右端。
+    msimeui::RectF StickerSmileyBox() const;
 
     Callbacks callbacks_;
     bool built_ = false;
@@ -331,6 +402,7 @@ class CandidateSkinScene
     std::shared_ptr<msimeui::TextBlock> preedit_;
     std::shared_ptr<msimeui::TextBlock> header_;
     std::shared_ptr<CandidateEnglishLine> englishLine_;
+    std::shared_ptr<CandidateStickerSmiley> stickerSmiley_;
     std::shared_ptr<msimeui::CandidateList> list_;
     std::shared_ptr<msimeui::PagerArrows> pager_;
     std::shared_ptr<CandidateExpandToggle> expandToggle_;

@@ -516,6 +516,19 @@ RectF CandidateList::GetItemBounds(size_t index) const
     return ItemRect(index);
 }
 
+float CandidateList::GetItemContentRight(size_t index) const
+{
+    if (index >= itemGeometry_.size())
+        return 0.0f;
+    const ItemGeometry &geometry = itemGeometry_[index];
+    float right = geometry.text.x + geometry.text.width;
+    if (!items_[index].annotation.empty())
+        right = (std::max)(right, geometry.annotation.x + geometry.annotation.width);
+    if (!items_[index].translation.empty())
+        right = (std::max)(right, geometry.translation.x + geometry.translation.width);
+    return right;
+}
+
 SizeF CandidateList::Measure(const SizeF &availableSize)
 {
     itemGeometry_.clear();

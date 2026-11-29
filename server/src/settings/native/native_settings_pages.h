@@ -109,6 +109,17 @@ struct PageInfo
 // first entry is the page the window opens on.
 const std::vector<PageInfo> &Pages();
 
+// 输入状态快捷键编辑器的一行：editor 是 configSnapshot 里的 editor id，label 显示在左边，
+// defaultBinding 只用于第一次快照到达之前。快捷键页和表情包页共用同一套录制 / 冲突检查。
+struct ShortcutEditorRow
+{
+    std::string editor;
+    std::wstring label;
+    std::wstring defaultBinding;
+};
+
+VisualPtr BuildInputStateShortcutEditorList(PageContext &context, const std::vector<ShortcutEditorRow> &rows);
+
 VisualPtr BuildAppearancePage(PageContext &context);
 VisualPtr BuildInputPage(PageContext &context);
 VisualPtr BuildShortcutPage(PageContext &context);

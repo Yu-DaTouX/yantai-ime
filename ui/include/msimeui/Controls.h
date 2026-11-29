@@ -730,6 +730,9 @@ class CandidateList : public Visual
     const Item *GetItem(size_t index) const;
     // 候选项相对窗口的最终矩形（含铺满后的行宽），供命中测试与布局校验使用。
     RectF GetItemBounds(size_t index) const;
+    // 候选项文字内容（文字、注解、翻译，不含高亮整行铺满的空白）相对列表左上角的右边界。
+    // 候选窗要在行尾叠小图标时用它判断那里有没有空位。
+    float GetItemContentRight(size_t index) const;
     void SetOnSelectionChanged(SelectionChangedHandler handler);
     void SetOnItemActivated(ItemActivatedHandler handler);
     void SetOnContextMenu(ContextMenuHandler handler);

@@ -293,7 +293,7 @@ TEST_CASE(shipped_vim_mode_apps_survive_template_upgrade)
     }
 }
 
-// 表情包配置（[stickers] 段、keybindings.sticker_panel、general.floating_toolbar_stickers）：
+// 表情包配置（[stickers] 段、keybindings.sticker_panel / sticker_quick_send、general.floating_toolbar_stickers）：
 // 出厂模板必须有这几个键，否则升级并入旧配置时用户改过的值会被 MergeConfigIntoTemplate 丢掉。
 TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
 {
@@ -314,6 +314,7 @@ TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
         REQUIRE(!parsed["stickers"]["candidate_hint"]);
         REQUIRE(parsed["stickers"]["restore_clipboard"].value_or(false));
         REQUIRE_EQ(parsed["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Shift+KeyB"));
+        REQUIRE_EQ(parsed["keybindings"]["sticker_quick_send"].value_or(std::string()), std::string("Ctrl+Shift+KeyQ"));
         REQUIRE(parsed["general"]["floating_toolbar_stickers"].value_or(false));
     }
 
@@ -327,13 +328,15 @@ TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
         REQUIRE(upgraded["stickers"]["restore_clipboard"].value_or(false));
         REQUIRE(upgraded["general"]["floating_toolbar_stickers"].value_or(false));
         REQUIRE_EQ(upgraded["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Shift+KeyB"));
+        REQUIRE_EQ(upgraded["keybindings"]["sticker_quick_send"].value_or(std::string()),
+                   std::string("Ctrl+Shift+KeyQ"));
     }
 
     // 用户改过 -> 升级后必须保留。没用过表情包的老用户把这些都关掉也一样。
-    const std::string configured = legacy +
-                                   "floating_toolbar_stickers = false\n"
-                                   "[stickers]\nenabled = false\ncandidate_hint = false\nrestore_clipboard = false\n"
-                                   "[keybindings]\nsticker_panel = \"Ctrl+Alt+KeyS\"\n";
+    const std::string configured =
+        legacy + "floating_toolbar_stickers = false\n"
+                 "[stickers]\nenabled = false\ncandidate_hint = false\nrestore_clipboard = false\n"
+                 "[keybindings]\nsticker_panel = \"Ctrl+Alt+KeyS\"\nsticker_quick_send = \"Ctrl+Alt+KeyK\"\n";
     for (const auto &baseline : {std::string(), legacy, installed})
     {
         const auto merged = toml::parse(MergeConfigIntoTemplate(installed, configured, baseline));
@@ -342,6 +345,7 @@ TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
         REQUIRE(!merged["stickers"]["restore_clipboard"].value_or(true));
         REQUIRE(!merged["general"]["floating_toolbar_stickers"].value_or(true));
         REQUIRE_EQ(merged["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Alt+KeyS"));
+        REQUIRE_EQ(merged["keybindings"]["sticker_quick_send"].value_or(std::string()), std::string("Ctrl+Alt+KeyK"));
     }
 }
 

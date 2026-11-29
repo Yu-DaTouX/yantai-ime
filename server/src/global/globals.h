@@ -286,6 +286,10 @@ inline void PublishRenderedCandidatePageGeneration(std::uint64_t generation)
     candidate_render_cv.notify_all();
 }
 
+// 候选窗笑脸：混输后台线程按首选候选的最后一个词查到的表情命中数，0 表示不显示。
+// 只在任务线程写完再让窗口线程读（快照里带一份），用 relaxed 原子够了。
+inline std::atomic<int> sticker_candidate_match_count{0};
+
 inline void SetCandidateWindowRenderedVisible(bool visible)
 {
     {
@@ -460,6 +464,9 @@ struct CandidatePageSnapshot
     std::wstring english_line_word;
     std::wstring english_line_pos;
     std::wstring english_line_hint;
+    // 当前首选候选命中多少张本地表情：大于 0 时候选窗画一个小笑脸。命中数由混输后台线程算，
+    // 不影响候选本身。
+    int sticker_count = 0;
     // Generation stamped by the worker at publish time. The UI thread echoes this exact value back
     // after painting, which is what lets a selection distinguish "what the user sees" from "what
     // the worker has just rebuilt".

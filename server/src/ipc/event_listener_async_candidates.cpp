@@ -199,7 +199,9 @@ void InsertFirstAndAppendRest(std::vector<WordItem> &items, std::vector<WordItem
 // 只刷新一次候选窗。各来源的开关在这里再核一遍：请求发出后用户可能刚在设置页关掉了它。
 void ApplyMixedCandidates(MixedCandidates::Result result, const std::string &input, uint64_t generation)
 {
-    if (!GetConfiguredMixedCandidatesEnabled() || !MixedCandidates::IsCurrent(input, generation) ||
+    // 表情联想不归混输总开关管：混输关掉时仍然只收下命中数，供候选窗笑脸和快速回复用。
+    const bool mixed_enabled = GetConfiguredMixedCandidatesEnabled();
+    if ((!mixed_enabled && result.sticker_count == 0) || !MixedCandidates::IsCurrent(input, generation) ||
         g_inputSession == nullptr || g_english_input_mode || !CanMergeAsyncCandidates() ||
         g_inputSession->current_scheme_type() != SchemeType::Quanpin ||
         g_inputSession->get_pinyin_sequence_with_cases() != input || GlobalIme::composition.creating_word.active)
@@ -207,11 +209,17 @@ void ApplyMixedCandidates(MixedCandidates::Result result, const std::string &inp
         return;
     }
 
+    // 笑脸只看命中数；结果过期在上面已经挡掉了。变了就随这一帧刷新候选窗，没有候选变化也要重画。
+    const int sticker_count = static_cast<int>(result.sticker_count);
+    const int previous_sticker_count =
+        Global::sticker_candidate_match_count.exchange(sticker_count, std::memory_order_relaxed);
+    const bool sticker_changed = previous_sticker_count != sticker_count;
+
     auto &items = Global::candidate_ui.items;
     const size_t size_before = items.size();
     bool changed = false;
 
-    if (GetConfiguredDateTimeCandidatesEnabled())
+    if (mixed_enabled && GetConfiguredDateTimeCandidatesEnabled())
     {
         // 「📅日期」入口有自己的开关。UILess 宿主自己画候选，日期页是这边刷新候选窗换出来的，
         // 宿主那边看不到，入口点了也没反应，所以那里也不放。
@@ -226,7 +234,7 @@ void ApplyMixedCandidates(MixedCandidates::Result result, const std::string &inp
         InsertFirstAndAppendRest(items, std::move(date_time), 1);
     }
 
-    if (GetConfiguredEnglishCandidatesEnabled())
+    if (mixed_enabled && GetConfiguredEnglishCandidatesEnabled())
     {
         auto english =
             ReplaceSourceAndDeduplicate(items, CandidateSource::EnglishDictionary, std::move(result.english));
@@ -247,30 +255,34 @@ void ApplyMixedCandidates(MixedCandidates::Result result, const std::string &inp
         }
     }
 
-    if (GetConfiguredEmojiMixedInputEnabled())
+    if (mixed_enabled && GetConfiguredEmojiMixedInputEnabled())
     {
         auto emoji = ReplaceSourceAndDeduplicate(items, CandidateSource::Emoji, std::move(result.emoji));
         changed = changed || !emoji.empty();
         AppendCandidates(items, std::move(emoji));
     }
 
-    if (GetConfiguredKaomojiMixedInputEnabled())
+    if (mixed_enabled && GetConfiguredKaomojiMixedInputEnabled())
     {
         auto kaomoji = ReplaceSourceAndDeduplicate(items, CandidateSource::Kaomoji, std::move(result.kaomoji));
         changed = changed || !kaomoji.empty();
         AppendCandidates(items, std::move(kaomoji));
     }
 
-    if (GetConfiguredSymbolMixedInputEnabled())
+    if (mixed_enabled && GetConfiguredSymbolMixedInputEnabled())
     {
         auto symbol = ReplaceSourceAndDeduplicate(items, CandidateSource::Symbol, std::move(result.symbol));
         changed = changed || !symbol.empty();
         AppendCandidates(items, std::move(symbol));
     }
 
-    // 全被去重掉、列表也没少东西时，屏幕上的那页就是对的，不必重画。
+    // 全被去重掉、列表也没少东西时，屏幕上的那页就是对的，不必重画；只有笑脸变了也要重画一次。
     if (!changed && items.size() == size_before)
+    {
+        if (sticker_changed && !items.empty())
+            RefreshCandidatePageUi(true);
         return;
+    }
     FanyImeIpc::NormalizeMixedCandidateOrder(items, CurrentEnglishPlacement(items));
 
     Global::candidate_ui.item_total_count = static_cast<int>(items.size());

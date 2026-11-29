@@ -61,7 +61,7 @@ std::string ReadText(const std::filesystem::path &path)
 }
 } // namespace
 
-// [stickers] 三个开关、[keybindings] sticker_panel 与 [general] floating_toolbar_stickers 要真的
+// [stickers] 两个开关、[keybindings] sticker_panel / sticker_quick_send 与 [general] floating_toolbar_stickers 要真的
 // 读得进内存、写得回 config.toml——设置页的开关全靠这条链路，模板里有关但读不到等于没有。
 TEST_CASE(sticker_settings_round_trip_through_config_file)
 {
@@ -83,6 +83,7 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
         REQUIRE(GetConfiguredStickerRestoreClipboard());
         REQUIRE(GetConfiguredFloatingToolbarItems().stickers);
         REQUIRE_EQ(GetConfiguredStickerPanelBinding(), std::string("Ctrl+Shift+KeyB"));
+        REQUIRE_EQ(GetConfiguredStickerQuickSendBinding(), std::string("Ctrl+Shift+KeyQ"));
         // 出厂快捷键必须能被契约里的解析器认出来，否则面板永远打不开。
         FanyImeKeyChord::Binding panel;
         REQUIRE(FanyImeKeyChord::Parse(GetConfiguredStickerPanelBinding(), panel));
@@ -131,6 +132,8 @@ TEST_CASE(sticker_panel_binding_round_trips_and_rejects_bad_format)
         InitImeConfig();
         REQUIRE(SetConfiguredStickerPanelBinding("Ctrl+Shift+KeyM"));
         REQUIRE_EQ(GetConfiguredStickerPanelBinding(), std::string("Ctrl+Shift+KeyM"));
+        REQUIRE(SetConfiguredStickerQuickSendBinding("Ctrl+Shift+KeyK"));
+        REQUIRE_EQ(GetConfiguredStickerQuickSendBinding(), std::string("Ctrl+Shift+KeyK"));
 
         // 不绑定：空串合法，读回来还是空串。
         REQUIRE(SetConfiguredStickerPanelBinding(""));
@@ -145,6 +148,7 @@ TEST_CASE(sticker_panel_binding_round_trips_and_rejects_bad_format)
         REQUIRE(SetConfiguredStickerPanelBinding("Ctrl+KeyJ"));
         const std::string written = ReadText(root / L"metasequoiaime" / L"config.toml");
         REQUIRE(written.find("sticker_panel = \"Ctrl+KeyJ\"") != std::string::npos);
+        REQUIRE(written.find("sticker_quick_send = \"Ctrl+Shift+KeyK\"") != std::string::npos);
 
         // 重开配置：值来自文件，不是内存里剩下的那一份。
         InitImeConfig();

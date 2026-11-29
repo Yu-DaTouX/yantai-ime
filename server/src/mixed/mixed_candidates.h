@@ -29,6 +29,9 @@ struct Request
     std::vector<std::string> symbol_codes;
     // 日期时间唤醒词（rq / riqi / sj ...），空串表示这次不查。
     std::string date_time_keyword;
+    // 表情联想：首选候选的最后一个词，空串表示这次不查。只回命中数与前几张的 id，
+    // 候选窗笑脸用命中数，快速回复用前几张的 id。
+    std::string sticker_term;
 };
 
 struct Result
@@ -38,10 +41,15 @@ struct Result
     std::vector<WordItem> kaomoji;
     std::vector<WordItem> symbol;
     std::vector<WordItem> date_time;
+    // 表情联想：命中数（候选窗笑脸用）与排在前面的几张图 id；term 是查它们用的词。
+    std::string sticker_term;
+    std::size_t sticker_count = 0;
+    std::vector<std::int64_t> sticker_ids;
 
     bool empty() const
     {
-        return english.empty() && emoji.empty() && kaomoji.empty() && symbol.empty() && date_time.empty();
+        return english.empty() && emoji.empty() && kaomoji.empty() && symbol.empty() && date_time.empty() &&
+               sticker_count == 0;
     }
 };
 

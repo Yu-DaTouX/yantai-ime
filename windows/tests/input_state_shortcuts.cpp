@@ -90,6 +90,7 @@ int main()
     CHECK(resolved.Match('E', 3) == Action::EnglishCandidates);
     CHECK(resolved.Match(0x20, 3) == Action::FullWidth);
     CHECK(resolved.Match(0xbe, 2) == Action::Punctuation);
+    CHECK(resolved.Match('Q', Control | Shift) == Action::StickerQuickSend);
     for (const auto &key : NamedKeys)
         CHECK(KeyCode(key.name) == key.key);
     Binding binding;
@@ -137,4 +138,5 @@ int main()
           FanyImeProtocol::InputStateShortcuts);
     CHECK(FanyImePipeEventType::InputStateAction == 17);
     CHECK(static_cast<unsigned>(Action::EnglishCandidates) == 1);
+    CHECK(static_cast<unsigned>(Action::StickerQuickSend) == 5);
 }

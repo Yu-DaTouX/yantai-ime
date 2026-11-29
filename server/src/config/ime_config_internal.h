@@ -153,7 +153,8 @@ extern bool g_english_candidates_enabled;
 extern bool g_english_line_enabled;
 extern std::string g_commit_english_binding;
 extern std::string g_english_senses_binding;
-// [stickers] 段的两项与 [keybindings] sticker_panel。键位是原样保存的字符串，空串表示未绑定。
+// [stickers] 段的两项与 [keybindings] sticker_panel / sticker_quick_send。键位是原样保存的字符串，
+// 空串表示未绑定。
 extern bool g_stickers_enabled;
 extern bool g_sticker_restore_clipboard;
 extern int g_english_mixed_input_min_chars;

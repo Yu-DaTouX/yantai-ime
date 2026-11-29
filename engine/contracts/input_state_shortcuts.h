@@ -12,18 +12,21 @@ enum class Action : unsigned
     FullWidth = 2,
     Punctuation = 3,
     // 表情面板：有候选窗时打开/关闭（Server 端处理，见 sticker_panel_presenter）。
-    StickerPanel = 4
+    StickerPanel = 4,
+    // 快速回复：候选窗里有表情命中时，把相关度第一张直接上屏（Server 端处理）。
+    StickerQuickSend = 5
 };
 struct Definition
 {
     Action action;
     std::string_view key, label, defaultBinding, editor;
 };
-inline constexpr std::array<Definition, 4> Definitions = {
+inline constexpr std::array<Definition, 5> Definitions = {
     {{Action::EnglishCandidates, "toggle_english_candidates", "英文候选", "Ctrl+Shift+KeyE", "englishCandidatesHotkey"},
      {Action::FullWidth, "toggle_full_width", "全角 / 半角", "Ctrl+Shift+Space", "fullWidthHotkey"},
      {Action::Punctuation, "toggle_punctuation", "中英文标点", "Ctrl+Period", "punctuationHotkey"},
-     {Action::StickerPanel, "sticker_panel", "表情面板", "Ctrl+Shift+KeyB", "stickerPanelHotkey"}}};
+     {Action::StickerPanel, "sticker_panel", "表情面板", "Ctrl+Shift+KeyB", "stickerPanelHotkey"},
+     {Action::StickerQuickSend, "sticker_quick_send", "快速发送表情", "Ctrl+Shift+KeyQ", "stickerQuickSendHotkey"}}};
 using Values = std::array<std::string_view, Definitions.size()>;
 inline constexpr Values Defaults()
 {

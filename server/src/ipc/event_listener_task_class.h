@@ -45,6 +45,7 @@ enum class TaskType
     ToolbarLanguageToggle,
     ApplyRescoredOrder,
     RefreshWithEnrichment,
+    ToggleStickerPanel,
 };
 
 // The worker keeps FIFO order within each class.

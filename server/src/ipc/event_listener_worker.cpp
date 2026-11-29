@@ -721,6 +721,11 @@ void WorkerThread()
             break;
         }
 
+        case TaskType::ToggleStickerPanel: {
+            ToggleStickerPanel();
+            break;
+        }
+
         case TaskType::UiCommitCandidate:
         case TaskType::UiCommitCandidateAt: {
             int index_in_page = task.candidate_one_based_index - 1;
@@ -1699,6 +1704,21 @@ void EnqueueToolbarLanguageToggleTask(bool from_ime_enabled)
         Task task;
         task.type = TaskType::ToolbarLanguageToggle;
         task.toolbar_from_ime_enabled = from_ime_enabled;
+        PushTaskLocked(std::move(task));
+    }
+    pipe_queueCv.notify_one();
+}
+
+void EnqueueToggleStickerPanelTask()
+{
+    if (!pipe_running)
+    {
+        return;
+    }
+    {
+        std::lock_guard lock(queueMutex);
+        Task task;
+        task.type = TaskType::ToggleStickerPanel;
         PushTaskLocked(std::move(task));
     }
     pipe_queueCv.notify_one();
