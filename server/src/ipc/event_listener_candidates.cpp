@@ -15,6 +15,7 @@
 #include "ipc/queried_candidate_arrangement_policy.h"
 #include "ipc/candidate_ui_owner.h"
 #include "ipc/input_key_policy.h"
+#include "window/candidate_view_model.h"
 #include "utils/common_utils.h"
 #include "utils/hanzi_pinyin.h"
 #include <utf8.h>
@@ -431,6 +432,12 @@ void PublishBuiltCandidatePage(const std::wstring &candidate_string)
             }
         }
     }
+    // 候选窗角标「表情 N」：开关与命中数在这里求值，界面只管画。英文词义清单页不提示。
+    snapshot->sticker_hint_count =
+        g_english_senses_page_active
+            ? 0
+            : StickerCandidateHintCount(GetConfiguredStickersEnabled(), GetConfiguredStickerCandidateHint(),
+                                        Global::sticker_candidate_hint_count.load(std::memory_order_relaxed));
     if (Global::candidate_expand_panel_open.load(std::memory_order_acquire) && !IsUiLessMode())
     {
         // 展开面板只显示文字，徽标与译文仍只在首行（当前页）上。
@@ -689,6 +696,8 @@ class CandidateBuildTimer
 void PrepareCandidateList(uint64_t client_id, uint64_t activation_epoch)
 {
     CandidateBuildTimer segment;
+    // 表情角标跟着这次输入走：后台联想结果回来之前先清空，免得还挂着上一个词命中数。
+    Global::sticker_candidate_hint_count.store(0, std::memory_order_relaxed);
     // Zero means the branch taken this keystroke has no such segment, not that
     // the segment was instant.
     double queryMs = 0;

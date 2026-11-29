@@ -67,6 +67,44 @@ class CandidateEnglishLine : public msimeui::Panel
     float lineHeight_ = 0.0f;
 };
 
+// 候选卡片右上角的「表情 N」角标：命中表情时提示可以按快捷键打开面板。它和挂件一样测量为 0，
+// 不参与卡片布局，所以有无命中、数量变多少都不会改候选窗尺寸；只把一行小字贴到卡片右上角。
+class CandidateStickerHint : public msimeui::Panel
+{
+  public:
+    struct Appearance
+    {
+        std::wstring fontFamily;
+        std::vector<std::wstring> fallbackFontFamilies;
+        float fontSize = 11.0f;
+        D2D1_COLOR_F color = D2D1::ColorF(0x8E8E93, 0.8f);
+        float padTop = 5.0f;
+        float padRight = 5.0f;
+    };
+
+    CandidateStickerHint();
+
+    void SetAppearance(const Appearance &appearance);
+    void SetText(std::wstring text);
+    const std::wstring &GetText() const
+    {
+        return text_;
+    }
+
+    msimeui::SizeF Measure(const msimeui::SizeF &availableSize) override;
+    void Arrange(const msimeui::RectF &finalRect) override;
+    void Render(msimeui::DeviceResources &deviceResources) override;
+    bool HitTest(const msimeui::PointF &) const override
+    {
+        return false;
+    }
+
+  private:
+    std::shared_ptr<msimeui::TextBlock> label_;
+    Appearance appearance_{};
+    std::wstring text_;
+};
+
 // 卷轴展开皮肤在候选行右端的展开按钮：收起时画“∨”，展开时画“∧”。按钮贴在槽位的右上角，
 // 竖直位置由外边距对齐到首行中间。
 class CandidateExpandToggle : public msimeui::Visual
@@ -270,6 +308,11 @@ class CandidateSkinScene
     {
         return englishLine_;
     }
+    // 卡片右上角的「表情 N」角标。
+    const std::shared_ptr<CandidateStickerHint> &StickerHint() const
+    {
+        return stickerHint_;
+    }
     const std::shared_ptr<msimeui::CandidateList> &List() const
     {
         return list_;
@@ -331,6 +374,7 @@ class CandidateSkinScene
     std::shared_ptr<msimeui::TextBlock> preedit_;
     std::shared_ptr<msimeui::TextBlock> header_;
     std::shared_ptr<CandidateEnglishLine> englishLine_;
+    std::shared_ptr<CandidateStickerHint> stickerHint_;
     std::shared_ptr<msimeui::CandidateList> list_;
     std::shared_ptr<msimeui::PagerArrows> pager_;
     std::shared_ptr<CandidateExpandToggle> expandToggle_;

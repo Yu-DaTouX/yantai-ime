@@ -464,6 +464,9 @@ struct CandidatePageSnapshot
     std::wstring english_line_word;
     std::wstring english_line_pos;
     std::wstring english_line_hint;
+    // 候选窗角标「表情 N」：当前输入命中了多少张表情。开关关掉或没有命中时为 0，界面不画。
+    // 命中数由混输后台线程算，不影响候选本身，所以单独一个字段而不是往候选里插图。
+    int sticker_hint_count = 0;
     // Generation stamped by the worker at publish time. The UI thread echoes this exact value back
     // after painting, which is what lets a selection distinguish "what the user sees" from "what
     // the worker has just rebuilt".
