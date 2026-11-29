@@ -1,6 +1,7 @@
 #pragma once
 
-// 表情面板的宿主：贴在候选窗下方/上方的卡片，顶行是匹配词、页签与页码，主行是 1–8 的缩略图。
+// 表情面板的宿主：贴在候选窗下方/上方的卡片。顶部是分组栏（全部、收藏和每个已启用表情包
+// 的首图），下面是 1–8 的圆形缩略图，匹配词与页码是分组栏右端的小字。
 // 只管画与命中测试，按键判定在 ipc/sticker_panel_key_policy.h，状态在 ipc/event_listener_stickers.cpp。
 
 #include <cstdint>
@@ -11,21 +12,30 @@
 
 namespace stickers
 {
+// 分组栏上的一格：全部 / 收藏画文字，包分组画首图（圆角方形）。
+struct StickerPanelGroup
+{
+    std::wstring label;      // 文字分组（全部 / 收藏）；包分组为空
+    std::wstring cover_path; // 包首图的绝对路径；空时退回画 name 的第一个字
+    std::wstring name;       // 分组名，包分组没有封面时用
+};
+
 struct StickerPanelEntry
 {
     std::int64_t id = 0;
     std::wstring path;  // 图片绝对路径，WIC 解码；GIF 用首帧
-    std::wstring label; // 缩略图上的编号，1–8
+    std::wstring label; // 圆下方的编号，1–8
     bool favorite = false;
 };
 
 struct StickerPanelView
 {
     std::wstring term; // 当前匹配词（如「我的呢」）
-    int tab = 0;       // 0 匹配 / 1 最近 / 2 收藏 / 3 全部
+    int group = 0;     // 当前分组：0 全部 / 1 收藏 / 2 起是各个包
     int page = 1;      // 从 1 开始
     int page_count = 1;
-    int selected = 0; // 高亮的是本页第几张（0 起），-1 表示没有
+    int selected = -1; // 高亮的是本页第几张（0 起），-1 表示没有
+    std::vector<StickerPanelGroup> groups;
     std::vector<StickerPanelEntry> entries;
     std::wstring hint; // 无结果/搜索为空时的灰字提示
 };
@@ -41,6 +51,8 @@ class StickerPanelPresenter
     bool IsVisible() const;
     // 按下鼠标的那一项（0 起），没有时返回 -1；仅在面板显示期间有效。
     int HitTestItem(POINT screen_point) const;
+    // 分组栏上按下的是哪一格（0 起），不在分组栏上时返回 -1。
+    int HitTestGroup(POINT screen_point) const;
     // 缩略图右键菜单（Direct2D）：贴点击处弹出，菜单项由宿主窗口过程转发给任务层。
     void ShowItemMenu(int index, POINT client_point);
     void Show(const stickers::StickerPanelView &view);

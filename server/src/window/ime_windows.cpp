@@ -563,11 +563,26 @@ LRESULT CALLBACK WndProcStickerWindow(HWND hwnd, UINT message, WPARAM wParam, LP
     case WM_LBUTTONUP: {
         POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
         ClientToScreen(hwnd, &point);
+        // 先看分组栏，再看缩略图：两者不重叠，顺序只为读起来顺。
+        const int group = StickerPanelPresenter::Instance().HitTestGroup(point);
+        if (group >= 0)
+        {
+            FanyNamedPipe::SwitchStickerPanelGroup(group);
+            return 0;
+        }
         const int index = StickerPanelPresenter::Instance().HitTestItem(point);
         if (index >= 0)
             FanyNamedPipe::CommitStickerPanelItem(index);
         return 0;
     }
+    case WM_MOUSEWHEEL:
+        // 滚轮切分组：一格一格往前/往后，到头绕回。
+        FanyNamedPipe::StepStickerPanelGroup(GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? -1 : 1);
+        return 0;
+    case WM_MOUSEHWHEEL:
+        // 触控板的横向滚动同样切分组，往右是下一个。
+        FanyNamedPipe::StepStickerPanelGroup(GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? 1 : -1);
+        return 0;
     case WM_RBUTTONUP: {
         POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
         POINT screen = point;

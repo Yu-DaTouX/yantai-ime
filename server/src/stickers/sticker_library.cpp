@@ -617,6 +617,33 @@ std::vector<Pack> StickerLibrary::Packs() const
     return packs_;
 }
 
+std::vector<PackCover> StickerLibrary::PackCovers() const
+{
+    std::lock_guard lock(mutex_);
+    RefreshIndexIfChangedLocked();
+    std::vector<PackCover> covers;
+    covers.reserve(packs_.size());
+    for (const auto &pack : packs_)
+    {
+        PackCover cover;
+        cover.pack_id = pack.id;
+        cover.name = pack.name;
+        cover.enabled = pack.enabled;
+        cover.sticker_count = pack.sticker_count;
+        // stickers_ 按 id 升序，第一张命中这个包的就是最早导入的一张。
+        for (const auto &sticker : stickers_)
+        {
+            if (sticker.pack_id == pack.id)
+            {
+                cover.cover_path = sticker.path;
+                break;
+            }
+        }
+        covers.push_back(std::move(cover));
+    }
+    return covers;
+}
+
 bool StickerLibrary::WriteUsageLocked(const std::string &term, int64_t sticker_id, const UsageRow &row) const
 {
     Statement statement;
@@ -1284,6 +1311,22 @@ std::vector<ScoredSticker> StickerLibrary::Favorites(size_t limit) const
         result.push_back(std::move(scored));
     }
     return result;
+}
+
+std::vector<int64_t> StickerLibrary::BlockedForTerm(const std::string &term_utf8) const
+{
+    const std::string term = Normalize(term_utf8);
+    std::vector<int64_t> blocked;
+    if (term.empty())
+        return blocked;
+    std::lock_guard lock(mutex_);
+    RefreshIndexIfChangedLocked();
+    for (const auto &[key, row] : usage_)
+    {
+        if (row.blocked && key.first == term)
+            blocked.push_back(key.second);
+    }
+    return blocked;
 }
 
 bool StickerLibrary::RecordPick(const std::string &term_utf8, int64_t sticker_id, const std::vector<int64_t> &shown_ids)

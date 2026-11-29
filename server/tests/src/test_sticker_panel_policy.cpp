@@ -1,5 +1,7 @@
-// 表情面板的纯策略：按键归属（面板开/关、有/没有组合）、匹配词提取、页签与页码、落点翻转。
+// 表情面板的纯策略：按键归属（面板开/关、有/没有组合）、匹配词提取、分组与页码、落点翻转、
+// 分组栏可见范围。
 #include "ipc/sticker_panel_key_policy.h"
+#include "window/sticker_panel_group_bar.h"
 #include "window/sticker_panel_placement.h"
 #include "tests/includes/test_framework.h"
 
@@ -29,7 +31,10 @@ TEST_CASE(sticker_panel_key_actions)
     REQUIRE(RouteStickerPanelKey(0x21, 0, 0, true, true, true).key == StickerPanelKey::PreviousPage);
     REQUIRE(RouteStickerPanelKey(0x27, 0, 0, true, true, true).key == StickerPanelKey::NextPage);
     REQUIRE(RouteStickerPanelKey(0x22, 0, 0, true, true, true).key == StickerPanelKey::NextPage);
-    REQUIRE(RouteStickerPanelKey(0x09, 0, 0, true, true, true).key == StickerPanelKey::NextTab);
+    REQUIRE(RouteStickerPanelKey(0x09, 0, 0, true, true, true).key == StickerPanelKey::NextGroup);
+    // Shift+Tab 反向切分组。
+    REQUIRE(RouteStickerPanelKey(0x09, 0, FanyImeKeyChord::Shift, true, true, true).key ==
+            StickerPanelKey::PreviousGroup);
     REQUIRE(RouteStickerPanelKey(0x1B, 0, 0, true, true, true).key == StickerPanelKey::Close);
     REQUIRE(RouteStickerPanelKey(0x08, 0, 0, true, true, true).key == StickerPanelKey::SearchBackspace);
 
@@ -60,12 +65,25 @@ TEST_CASE(sticker_panel_match_term_is_the_last_word)
     REQUIRE_EQ(StickerMatchTerm(""), std::string(""));
 }
 
-TEST_CASE(sticker_panel_tab_and_page_wrap)
+TEST_CASE(sticker_panel_group_and_page_wrap)
 {
     using FanyImeIpc::ClampStickerPanelPage;
-    using FanyImeIpc::NextStickerPanelTab;
-    REQUIRE_EQ(NextStickerPanelTab(0), 1);
-    REQUIRE_EQ(NextStickerPanelTab(3), 0); // 全部 → 回到匹配
+    using FanyImeIpc::NextStickerPanelGroup;
+    using FanyImeIpc::PreviousStickerPanelGroup;
+    // 分组：全部 → 收藏 → 各个包 → 回到全部。
+    REQUIRE_EQ(NextStickerPanelGroup(0, 4), 1);
+    REQUIRE_EQ(NextStickerPanelGroup(3, 4), 0);
+    REQUIRE_EQ(PreviousStickerPanelGroup(0, 4), 3);
+    REQUIRE_EQ(PreviousStickerPanelGroup(2, 4), 1);
+    // 只有「全部」「收藏」时也能绕。
+    REQUIRE_EQ(NextStickerPanelGroup(1, 2), 0);
+    REQUIRE_EQ(PreviousStickerPanelGroup(0, 2), 1);
+    // 没有分组（库没打开）时落在 0，不越界；负数也先夹回第一个。
+    REQUIRE_EQ(NextStickerPanelGroup(0, 0), 0);
+    REQUIRE_EQ(PreviousStickerPanelGroup(3, 0), 0);
+    REQUIRE_EQ(NextStickerPanelGroup(-5, 4), 1);
+    REQUIRE_EQ(PreviousStickerPanelGroup(-5, 4), 3);
+
     REQUIRE_EQ(ClampStickerPanelPage(-1, 3), 0);
     REQUIRE_EQ(ClampStickerPanelPage(2, 3), 2);
     REQUIRE_EQ(ClampStickerPanelPage(9, 3), 2);
@@ -116,4 +134,55 @@ TEST_CASE(sticker_panel_grid_prefers_square_cells)
     REQUIRE(wide.cell == 80.0f);
     // 宽度不会让格子小到不可用。
     REQUIRE(PlanStickerPanelGridFor(0.0f, 6.0f, 80.0f, 64.0f).cell >= 16.0f);
+}
+
+// 圆形缩略图按面板实际用的参数排：最小宽度时一行八个小圆，宽面板封顶在 64 DIP。
+TEST_CASE(sticker_panel_circle_row_plan)
+{
+    using stickers::PlanStickerPanelGridFor;
+    const auto narrow = PlanStickerPanelGridFor(336.0f, 8.0f, 64.0f, 34.0f);
+    REQUIRE(narrow.columns == 8 && narrow.rows == 1);
+    REQUIRE(narrow.cell > 34.0f && narrow.cell < 36.0f);
+    REQUIRE(8.0f * narrow.cell + 7.0f * 8.0f <= 336.0f);
+    const auto wide = PlanStickerPanelGridFor(776.0f, 8.0f, 64.0f, 34.0f);
+    REQUIRE(wide.columns == 8 && wide.rows == 1);
+    REQUIRE_EQ(wide.cell, 64.0f);
+}
+
+// 分组栏：一行放得下就全显示，放不下时以当前分组为中心裁一段，当前分组一定在里面。
+TEST_CASE(sticker_panel_group_strip_keeps_current_visible)
+{
+    using stickers::PlanStickerPanelGroupStrip;
+    const std::vector<float> widths{50.0f, 50.0f, 32.0f, 32.0f};
+    const auto all = PlanStickerPanelGroupStrip(widths, 6.0f, 200.0f, 1);
+    REQUIRE_EQ(all.first, 0);
+    REQUIRE_EQ(all.last, 4);
+    REQUIRE(!all.clipped_before);
+    REQUIRE(!all.clipped_after);
+
+    // 只看三条的宽度：当前分组在中间，右边先填满，左边放不下就截断。
+    const std::vector<float> many(6, 32.0f);
+    const auto middle = PlanStickerPanelGroupStrip(many, 6.0f, 150.0f, 2);
+    REQUIRE_EQ(middle.first, 2);
+    REQUIRE_EQ(middle.last, 6);
+    REQUIRE(middle.clipped_before);
+    REQUIRE(!middle.clipped_after);
+    REQUIRE(middle.first <= 2 && 2 < middle.last);
+
+    // 当前分组靠右时向右没得填，回头向左补。
+    const auto right = PlanStickerPanelGroupStrip(many, 6.0f, 150.0f, 5);
+    REQUIRE_EQ(right.last, 6);
+    REQUIRE(right.first < 5);
+    REQUIRE(!right.clipped_after);
+
+    // 当前分组比整条栏还宽时照样只放它自己。
+    const auto narrow = PlanStickerPanelGroupStrip({100.0f, 32.0f}, 6.0f, 40.0f, 0);
+    REQUIRE_EQ(narrow.first, 0);
+    REQUIRE_EQ(narrow.last, 1);
+    REQUIRE(narrow.clipped_after);
+
+    // 没有分组（库没打开）时是空段。
+    const auto empty = PlanStickerPanelGroupStrip({}, 6.0f, 100.0f, 0);
+    REQUIRE_EQ(empty.first, 0);
+    REQUIRE_EQ(empty.last, 0);
 }

@@ -41,6 +41,15 @@ enum class ImageStretch
     UniformToFill,
 };
 
+// Shape an image is clipped to. Circle suits round thumbnails (avatars, stickers), RoundedRect
+// suits square icons; the image still scales per ImageStretch and the excess is cut away.
+enum class ImageClipShape
+{
+    None,
+    RoundedRect,
+    Circle,
+};
+
 enum class GridUnitType
 {
     Auto,

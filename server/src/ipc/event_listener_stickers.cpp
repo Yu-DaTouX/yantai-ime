@@ -1,4 +1,4 @@
-// 表情面板的状态与按键处理：打开/关闭、页签与翻页、面板内搜索、选中上屏、右键菜单。
+// 表情面板的状态与按键处理：打开/关闭、分组与翻页、面板内搜索、选中上屏、右键菜单。
 // 面板本身只负责画（window/sticker_panel_presenter.*），按键归哪边的判定在 ipc/sticker_panel_key_policy.h。
 #include "ipc/event_listener_internal.h"
 
@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "config/ime_config.h"
@@ -15,6 +16,7 @@
 #include "ipc.h"
 #include "ipc/sticker_panel_key_policy.h"
 #include "stickers/sticker_library.h"
+#include "stickers/sticker_panel_order.h"
 #include "stickers/sticker_paste_tsf.h"
 #include "engine/core/data_path.h"
 #include "utils/common_utils.h"
@@ -29,15 +31,22 @@ constexpr size_t kStickerPanelFetchLimit = 64;
 struct StickerPanelState
 {
     bool active = false;
-    int tab = 0; // 0 匹配 / 1 最近 / 2 收藏 / 3 全部
+    int group = 0; // 0 全部 / 1 收藏 / 2 起是已启用包里的序号（按包的 sort）
     int page = 0;
     int selected = -1; // 本页第几张（0 起），-1 表示没有高亮
     std::string search;
     std::string term;
+    std::vector<stickers::PackCover> packs; // 已启用的包，按 sort
     std::vector<stickers::ScoredSticker> items;
 };
 
 StickerPanelState g_panel;
+
+// 分组栏的格数：全部、收藏，再加每个已启用的包。
+int GroupCount()
+{
+    return 2 + static_cast<int>(g_panel.packs.size());
+}
 
 int PageCount()
 {
@@ -49,6 +58,18 @@ int PageCount()
 size_t PageStart()
 {
     return static_cast<size_t>(g_panel.page) * FanyImeIpc::kStickerPanelPageSize;
+}
+
+// 当前分组对应的范围；全部分组两个字段都不限。
+stickers::StickerPanelScope CurrentScope()
+{
+    stickers::StickerPanelScope scope;
+    const int pack_index = g_panel.group - 2;
+    if (g_panel.group == 1)
+        scope.favorites_only = true;
+    else if (pack_index >= 0 && pack_index < static_cast<int>(g_panel.packs.size()))
+        scope.pack_id = g_panel.packs[static_cast<size_t>(pack_index)].pack_id;
+    return scope;
 }
 
 // 本页第 index 张（0 起）；越界或面板关着时返回 false。
@@ -63,41 +84,50 @@ bool ResolvePanelSticker(int index, stickers::Sticker &sticker)
     return true;
 }
 
-// 「最近 / 收藏 / 全部」页签只排出图，没有打分：score 为 0，面板不显示召回理由。
-void AppendSticker(stickers::Sticker sticker)
+// 重新读分组栏：只显示启用的包；当前分组越界时落回全部。
+void LoadPanelGroups()
 {
-    stickers::ScoredSticker scored;
-    scored.sticker = std::move(sticker);
-    g_panel.items.push_back(std::move(scored));
+    g_panel.packs.clear();
+    for (auto &cover : stickers::StickerLibrary::Shared().PackCovers())
+    {
+        if (cover.enabled)
+            g_panel.packs.push_back(std::move(cover));
+    }
+    const int count = GroupCount();
+    g_panel.group = (std::min)((std::max)(g_panel.group, 0), count - 1);
 }
 
+// 一页内容：相关度（Query 已按得分排好）→ 最近使用 → 其余，三路都只留当前分组里的图。
+// 面板内搜索时不看匹配词，直接按搜索得分排。
 void LoadPanelItems()
 {
     g_panel.items.clear();
-    if (g_panel.tab == 0)
+    stickers::StickerLibrary &library = stickers::StickerLibrary::Shared();
+    const stickers::StickerPanelScope scope = CurrentScope();
+    if (!g_panel.search.empty())
     {
-        // 面板内搜索优先：拼音、首字母与 look 标签都认（Search），没输入搜索词时按匹配词联想（Query）。
-        if (!g_panel.search.empty())
-            g_panel.items = stickers::StickerLibrary::Shared().Search(g_panel.search, kStickerPanelFetchLimit);
-        else
-            g_panel.items = stickers::StickerLibrary::Shared().Query(g_panel.term, kStickerPanelFetchLimit);
-    }
-    else if (g_panel.tab == 1)
-    {
-        g_panel.items = stickers::StickerLibrary::Shared().Recent(kStickerPanelFetchLimit);
-    }
-    else if (g_panel.tab == 2)
-    {
-        g_panel.items = stickers::StickerLibrary::Shared().Favorites(kStickerPanelFetchLimit);
+        for (auto &item : library.Search(g_panel.search, kStickerPanelFetchLimit))
+        {
+            if (stickers::InStickerPanelScope(scope, item.sticker))
+                g_panel.items.push_back(std::move(item));
+        }
     }
     else
     {
-        for (auto &sticker :
-             stickers::StickerLibrary::Shared().List(stickers::StickerLibrary::Filter::All, kStickerPanelFetchLimit))
-            AppendSticker(std::move(sticker));
+        std::vector<stickers::ScoredSticker> ranked = library.Query(g_panel.term, kStickerPanelFetchLimit);
+        std::vector<stickers::ScoredSticker> recent = library.Recent(kStickerPanelFetchLimit);
+        std::vector<stickers::Sticker> rest;
+        if (scope.favorites_only)
+            rest = library.List(stickers::StickerLibrary::Filter::Favorites, kStickerPanelFetchLimit);
+        else if (scope.pack_id != 0)
+            rest = library.ListByPack(scope.pack_id, kStickerPanelFetchLimit);
+        else
+            rest = library.List(stickers::StickerLibrary::Filter::All, kStickerPanelFetchLimit);
+        const std::vector<int64_t> blocked_ids = library.BlockedForTerm(g_panel.term);
+        const std::unordered_set<int64_t> blocked(blocked_ids.begin(), blocked_ids.end());
+        g_panel.items = stickers::OrderStickerPanelItems(ranked, recent, rest, scope, blocked, kStickerPanelFetchLimit);
     }
-    const int pageCount = PageCount();
-    g_panel.page = FanyImeIpc::ClampStickerPanelPage(g_panel.page, pageCount);
+    g_panel.page = FanyImeIpc::ClampStickerPanelPage(g_panel.page, PageCount());
 }
 
 void PushPanelView()
@@ -107,14 +137,39 @@ void PushPanelView()
     if (!g_panel.search.empty())
         term = g_panel.term + "  搜索：" + g_panel.search;
     view.term = string_to_wstring(term);
-    view.tab = g_panel.tab;
+    view.group = g_panel.group;
     view.page = g_panel.page + 1;
     view.page_count = (std::max)(1, PageCount());
     view.selected = g_panel.selected;
-    static const wchar_t *kHints[4] = {L"这个词还没有匹配的表情", L"还没有用过的表情", L"还没有收藏的表情",
-                                       L"表情库是空的"};
+
+    // 分组栏：全部、收藏用文字，每个已启用的包用首图。
+    stickers::StickerPanelGroup all;
+    all.label = L"全部";
+    all.name = L"全部";
+    view.groups.push_back(std::move(all));
+    stickers::StickerPanelGroup favorites;
+    favorites.label = L"收藏";
+    favorites.name = L"收藏";
+    view.groups.push_back(std::move(favorites));
+    for (const auto &pack : g_panel.packs)
+    {
+        stickers::StickerPanelGroup group;
+        group.name = string_to_wstring(pack.name);
+        group.cover_path = string_to_wstring(pack.cover_path);
+        view.groups.push_back(std::move(group));
+    }
+
     if (g_panel.items.empty())
-        view.hint = kHints[std::clamp(g_panel.tab, 0, 3)];
+    {
+        if (!g_panel.search.empty())
+            view.hint = L"没有找到匹配的表情";
+        else if (g_panel.group == 1)
+            view.hint = L"还没有收藏的表情";
+        else if (g_panel.group >= 2)
+            view.hint = L"这个包里还没有表情";
+        else
+            view.hint = L"表情库是空的";
+    }
     const size_t start = PageStart();
     for (size_t index = start; index < g_panel.items.size() && index < start + FanyImeIpc::kStickerPanelPageSize;
          ++index)
@@ -195,11 +250,12 @@ void ToggleStickerPanel()
     if (Global::candidate_ui.items.empty())
         return;
     g_panel.term = FanyImeIpc::StickerMatchTerm(CandidateOutputText(Global::candidate_ui.items.front()));
-    g_panel.tab = 0;
+    g_panel.group = 0;
     g_panel.page = 0;
     g_panel.selected = -1;
     g_panel.search.clear();
     g_panel.active = true;
+    LoadPanelGroups();
     LoadPanelItems();
     NotifyStickerPanelChanged(true);
     PushPanelView();
@@ -230,8 +286,14 @@ bool HandleStickerPanelKey(unsigned keycode, wchar_t wch)
         g_panel.page = FanyImeIpc::ClampStickerPanelPage(g_panel.page + 1, PageCount());
         g_panel.selected = -1;
         break;
-    case FanyImeIpc::StickerPanelKey::NextTab:
-        g_panel.tab = FanyImeIpc::NextStickerPanelTab(g_panel.tab);
+    case FanyImeIpc::StickerPanelKey::NextGroup:
+        g_panel.group = FanyImeIpc::NextStickerPanelGroup(g_panel.group, GroupCount());
+        g_panel.page = 0;
+        g_panel.selected = -1;
+        LoadPanelItems();
+        break;
+    case FanyImeIpc::StickerPanelKey::PreviousGroup:
+        g_panel.group = FanyImeIpc::PreviousStickerPanelGroup(g_panel.group, GroupCount());
         g_panel.page = 0;
         g_panel.selected = -1;
         LoadPanelItems();
@@ -240,7 +302,8 @@ bool HandleStickerPanelKey(unsigned keycode, wchar_t wch)
         CloseStickerPanel();
         return true;
     case FanyImeIpc::StickerPanelKey::SearchChar:
-        g_panel.tab = 0;
+        // 搜索是全库的（和原来的「匹配」页签一样），一开始打字就回到「全部」分组。
+        g_panel.group = 0;
         g_panel.search.push_back(route.character);
         g_panel.page = 0;
         g_panel.selected = -1;
@@ -281,5 +344,36 @@ void ToggleStickerPanelFavorite(int index)
     (void)stickers::StickerLibrary::Shared().SetFavorite(sticker.id, !sticker.favorite);
     LoadPanelItems();
     PushPanelView();
+}
+
+// ---- 分组切换：点击分组栏、鼠标滚轮都走这里 ------------------------------------------
+// 切到第 group 个分组（0 起，越界夹回），换页清空；同一个分组再点一次不重建。
+void SwitchStickerPanelGroup(int group)
+{
+    if (!g_panel.active)
+        return;
+    const int count = GroupCount();
+    if (count <= 0)
+        return;
+    const int target = (std::min)((std::max)(group, 0), count - 1);
+    if (target == g_panel.group)
+        return;
+    g_panel.group = target;
+    g_panel.page = 0;
+    g_panel.selected = -1;
+    LoadPanelItems();
+    PushPanelView();
+}
+
+// 滚轮：delta > 0 往左一格，否则往右一格，到头绕回另一端。
+void StepStickerPanelGroup(int delta)
+{
+    if (!g_panel.active || delta == 0)
+        return;
+    const int count = GroupCount();
+    if (count <= 0)
+        return;
+    SwitchStickerPanelGroup(delta > 0 ? FanyImeIpc::PreviousStickerPanelGroup(g_panel.group, count)
+                                      : FanyImeIpc::NextStickerPanelGroup(g_panel.group, count));
 }
 } // namespace FanyNamedPipe

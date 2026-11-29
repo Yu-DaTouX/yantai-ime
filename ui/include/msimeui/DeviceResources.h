@@ -125,6 +125,8 @@ class DeviceResources
     void SetDpiOverride(FLOAT dpi);
     ID2D1RenderTarget *GetRenderTarget() const;
     ID2D1DeviceContext *GetDeviceContext() const;
+    // Device-independent geometry (clip shapes) is created here; null before the first composition.
+    ID2D1Factory *GetD2DFactory() const;
     IDWriteFactory *GetDWriteFactory() const;
     ID2D1SolidColorBrush *GetSolidColorBrush(const D2D1_COLOR_F &color);
     IDWriteTextFormat *GetTextFormat(const std::wstring &fontFamily, float fontSize, DWRITE_FONT_WEIGHT fontWeight,

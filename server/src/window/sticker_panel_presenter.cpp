@@ -11,6 +11,7 @@
 #include "window/candidate_menu_placement.h"
 #include "window/candidate_presenter.h"
 #include "window/candidate_skin_palette.h"
+#include "window/sticker_panel_group_bar.h"
 #include "window/sticker_panel_placement.h"
 
 #include "msimeui/Controls.h"
@@ -30,30 +31,61 @@
 namespace
 {
 constexpr float kPanelPaddingDip = 12.0f;
-constexpr float kHeaderHeightDip = 24.0f;
-constexpr float kHeaderGapDip = 6.0f;
-constexpr float kCellGapDip = 6.0f;
-// 缩略图格子是正方形，最大这么大；一行八格放不下这么大时改成两行四格。
-constexpr float kMaxCellDip = 80.0f;
-constexpr float kSingleRowMinCellDip = 64.0f;
-constexpr float kHeaderFontSize = 13.0f;
-constexpr float kNumberFontSize = 12.0f;
+// 分组栏：胶囊高 32；「全部」「收藏」是等宽文字胶囊，包分组是 32 的圆角方形首图。
+constexpr float kGroupBarHeightDip = 32.0f;
+constexpr float kGroupChipGapDip = 6.0f;
+constexpr float kGroupIconDip = 32.0f;
+constexpr float kGroupIconInsetDip = 2.0f;
+constexpr float kGroupIconRadiusDip = 7.0f;
+constexpr float kGroupTextChipWidthDip = 50.0f;
+constexpr float kGroupTextFontSize = 13.0f;
+// 分组栏与右侧「匹配词 页码」小字之间。
+constexpr float kGroupInfoGapDip = 10.0f;
+constexpr float kInfoFontSize = 12.0f;
+constexpr float kInfoHeightDip = 18.0f;
+// 页码单独一块贴右端，匹配词放它左边，长词被省略时页码仍然看得见。
+constexpr float kPageWidthDip = 30.0f;
+constexpr float kInfoGapDip = 6.0f;
+constexpr float kContentGapDip = 8.0f;
+constexpr float kCircleGapDip = 8.0f;
+// 圆形缩略图：一行八张时每张至少这么大，否则两行四张；再宽也封顶。
+constexpr float kMaxCircleDip = 64.0f;
+constexpr float kSingleRowMinCircleDip = 34.0f;
+// 圆下方的编号底块，宽度和圆圈一样按 DIP 算，水平以圆心对齐。
+constexpr float kBadgeWidthDip = 18.0f;
+constexpr float kBadgeHeightDip = 15.0f;
+constexpr float kBadgeGapDip = 2.0f;
+constexpr float kNumberFontSize = 10.0f;
+constexpr float kHintHeightDip = 24.0f;
 // 右键菜单宽度：九字菜单项「这个词别再出这张」能放下，不被省略。
 constexpr float kContextMenuWidthDip = 156.0f;
-
-const wchar_t *const kTabNames[] = {L"匹配", L"最近", L"收藏", L"全部"};
 
 using StickerPanelGrid = stickers::StickerPanelGridPlan;
 
 StickerPanelGrid PlanStickerPanelGrid(float contentWidth)
 {
-    return stickers::PlanStickerPanelGridFor(contentWidth, kCellGapDip, kMaxCellDip, kSingleRowMinCellDip);
+    return stickers::PlanStickerPanelGridFor(contentWidth, kCircleGapDip, kMaxCircleDip, kSingleRowMinCircleDip);
 }
 
 D2D1_COLOR_F WithAlpha(D2D1_COLOR_F color, float alpha)
 {
     color.a = alpha;
     return color;
+}
+
+// 小字占的宽度：中文按一个字宽估、ASCII 按半字宽估，最多占上限，剩下的都给分组栏。
+float InfoTextWidth(const std::wstring &text, float limit)
+{
+    float width = 0.0f;
+    for (const wchar_t ch : text)
+        width += ch < 0x80 ? kInfoFontSize * 0.55f : kInfoFontSize;
+    return (std::min)(width + 2.0f, (std::max)(0.0f, limit));
+}
+
+// 包没有首图时用包名的前两个字当图标。
+std::wstring LeadingGlyphs(const std::wstring &text, size_t count)
+{
+    return text.substr(0, (std::min)(count, text.size()));
 }
 } // namespace
 
@@ -75,6 +107,8 @@ struct StickerPanelPresenter::Impl
         int index = 0;
     };
     std::vector<CellRect> cells;
+    // 分组栏每一格在客户区里的位置（DIP），命中测试用。
+    std::vector<CellRect> groupChips;
     bool paletteValid = false;
     D2D1_COLOR_F surface = D2D1::ColorF(D2D1::ColorF::White);
     D2D1_COLOR_F border = D2D1::ColorF(0xDDDDDD);
@@ -154,87 +188,176 @@ void StickerPanelPresenter::RebuildScene()
     const stickers::StickerPanelView &view = impl_->view;
     auto root = std::make_shared<msimeui::OverlayPanel>();
     auto content = std::make_shared<msimeui::OverlayPanel>();
+    const float contentWidth = (std::max)(1.0f, static_cast<float>(impl_->widthDip) - kPanelPaddingDip * 2.0f);
 
-    // 顶行：匹配词、四个页签（只有当前页签用正文色）、页码。
-    std::wstring header = view.term;
-    header += L"    ";
-    for (int tab = 0; tab < static_cast<int>(FanyImeIpc::kStickerPanelTabCount); ++tab)
+    // 分组栏右端的小字：页码贴右端，匹配词放它左边，都不单独占一行。
+    const float infoTop = (kGroupBarHeightDip - kInfoHeightDip) * 0.5f;
+    const float pageWidth = (std::min)(kPageWidthDip, contentWidth * 0.2f);
+    const std::wstring page = std::to_wstring(view.page) + L"/" + std::to_wstring((std::max)(1, view.page_count));
+    auto pageBlock = std::make_shared<msimeui::TextBlock>(page, kInfoFontSize, WithAlpha(impl_->text, 0.55f));
+    pageBlock->SetEllipsisEnabled(true);
+    pageBlock->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+    pageBlock->SetTextLayoutPadding(msimeui::Thickness{0.0f, 0.0f, 0.0f, 0.0f});
+    pageBlock->SetWidth(pageWidth);
+    pageBlock->SetHeight(kInfoHeightDip);
+    content->AddChildAt(pageBlock, contentWidth - pageWidth, infoTop);
+    float termWidth = 0.0f;
+    if (!view.term.empty())
     {
-        if (tab > 0)
-            header += L"  ·  ";
-        header += kTabNames[tab];
+        // 长词只吃分组栏剩下的部分，截断在词尾，页码不受影响。
+        termWidth = InfoTextWidth(view.term, contentWidth * 0.45f - pageWidth - kInfoGapDip);
+        auto termBlock = std::make_shared<msimeui::TextBlock>(view.term, kInfoFontSize, WithAlpha(impl_->text, 0.55f));
+        termBlock->SetEllipsisEnabled(true);
+        termBlock->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+        termBlock->SetTextLayoutPadding(msimeui::Thickness{0.0f, 0.0f, 0.0f, 0.0f});
+        termBlock->SetWidth(termWidth);
+        termBlock->SetHeight(kInfoHeightDip);
+        content->AddChildAt(termBlock, contentWidth - pageWidth - kInfoGapDip - termWidth, infoTop);
     }
-    header += L"    ";
-    header += std::to_wstring(view.page) + L"/" + std::to_wstring((std::max)(1, view.page_count));
-    const float contentWidth = static_cast<float>(impl_->widthDip) - kPanelPaddingDip * 2.0f;
-    auto headerBlock = std::make_shared<msimeui::TextBlock>(header, kHeaderFontSize, impl_->text);
-    headerBlock->SetEllipsisEnabled(true);
-    headerBlock->SetWidth(contentWidth);
-    headerBlock->SetHeight(kHeaderHeightDip);
-    content->AddChildAt(headerBlock, 0.0f, 0.0f);
+    const float infoWidth = pageWidth + (termWidth > 0.0f ? kInfoGapDip + termWidth : 0.0f);
 
+    // 分组栏：全部 / 收藏画文字胶囊，包画首图（圆角方形）；放不下时只留当前分组周围的一段。
+    impl_->groupChips.clear();
+    std::vector<float> chipWidths;
+    chipWidths.reserve(view.groups.size());
+    for (const auto &group : view.groups)
+        chipWidths.push_back(group.label.empty() ? kGroupIconDip : kGroupTextChipWidthDip);
+    const float stripWidth = (std::max)(0.0f, contentWidth - infoWidth - kGroupInfoGapDip);
+    const stickers::StickerPanelGroupStrip strip =
+        stickers::PlanStickerPanelGroupStrip(chipWidths, kGroupChipGapDip, stripWidth, view.group);
+    float chipX = 0.0f;
+    for (int index = strip.first; index < strip.last && index < static_cast<int>(view.groups.size()); ++index)
+    {
+        const stickers::StickerPanelGroup &group = view.groups[static_cast<size_t>(index)];
+        const bool current = index == (std::max)(0, view.group);
+        const bool icon = group.label.empty();
+        const float chipWidth = chipWidths[static_cast<size_t>(index)];
+        msimeui::Brush chipBrush{};
+        chipBrush.fill = current ? impl_->highlight : WithAlpha(impl_->text, 0.04f);
+        chipBrush.strokeWidth = 0.0f;
+        chipBrush.radiusX = icon ? kGroupIconRadiusDip + kGroupIconInsetDip : chipWidth * 0.5f;
+        chipBrush.radiusY = chipBrush.radiusX;
+        auto chip = std::make_shared<msimeui::Border>(chipBrush);
+        chip->SetWidth(chipWidth);
+        chip->SetHeight(kGroupBarHeightDip);
+        content->AddChildAt(chip, chipX, 0.0f);
+
+        if (icon && !group.cover_path.empty())
+        {
+            // UniformToFill 把首图裁进方正格子，圆角遮罩与胶囊底色同形，高亮时四周露一圈。
+            auto cover = std::make_shared<msimeui::Image>(group.cover_path);
+            cover->SetStretch(msimeui::ImageStretch::UniformToFill);
+            cover->SetClipShape(msimeui::ImageClipShape::RoundedRect, kGroupIconRadiusDip);
+            cover->SetWidth(chipWidth - kGroupIconInsetDip * 2.0f);
+            cover->SetHeight(kGroupBarHeightDip - kGroupIconInsetDip * 2.0f);
+            content->AddChildAt(cover, chipX + kGroupIconInsetDip, kGroupIconInsetDip);
+        }
+        else
+        {
+            const std::wstring text = icon ? LeadingGlyphs(group.name, 2) : group.label;
+            auto textBlock = std::make_shared<msimeui::TextBlock>(
+                text, kGroupTextFontSize, WithAlpha(impl_->text, current ? 0.95f : 0.62f), current);
+            textBlock->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+            textBlock->SetTextLayoutPadding(msimeui::Thickness{0.0f, 0.0f, 0.0f, 0.0f});
+            textBlock->SetWidth(chipWidth);
+            textBlock->SetHeight(kGroupTextFontSize + 6.0f);
+            content->AddChildAt(textBlock, chipX, (kGroupBarHeightDip - kGroupTextFontSize - 6.0f) * 0.5f);
+        }
+        impl_->groupChips.push_back({chipX + kPanelPaddingDip, kPanelPaddingDip, chipWidth, kGroupBarHeightDip, index});
+        chipX += chipWidth + kGroupChipGapDip;
+    }
+
+    // 内容区：圆形缩略图，一行八张（宽度不够时两行四张），图正下方居中贴编号。
     impl_->cells.clear();
-    const float rowTop = kHeaderHeightDip + kHeaderGapDip;
+    const float rowTop = kGroupBarHeightDip + kContentGapDip;
     const StickerPanelGrid grid = PlanStickerPanelGrid(contentWidth);
-    const float cell = grid.cell;
-    float gridHeight = static_cast<float>(grid.rows) * cell + static_cast<float>(grid.rows - 1) * kCellGapDip;
-    // 格子整体居中，左右留白一样。
-    const float gridLeft = (std::max)(0.0f, (contentWidth - static_cast<float>(grid.columns) * cell -
-                                             static_cast<float>(grid.columns - 1) * kCellGapDip) /
-                                                2.0f);
-
+    const float circle = grid.cell;
+    const float blockHeight = circle + kBadgeGapDip + kBadgeHeightDip;
+    float contentHeight = rowTop;
     if (view.entries.empty())
     {
-        gridHeight = kHeaderHeightDip;
-        auto empty = std::make_shared<msimeui::TextBlock>(view.hint, kHeaderFontSize, WithAlpha(impl_->text, 0.55f));
+        auto empty = std::make_shared<msimeui::TextBlock>(view.hint, kGroupTextFontSize, WithAlpha(impl_->text, 0.55f));
         empty->SetEllipsisEnabled(true);
         empty->SetWidth(contentWidth);
-        empty->SetHeight(gridHeight);
+        empty->SetHeight(kHintHeightDip);
         content->AddChildAt(empty, 0.0f, rowTop);
+        contentHeight = rowTop + kHintHeightDip;
     }
-    for (size_t index = 0; index < view.entries.size() && index < FanyImeIpc::kStickerPanelPageSize; ++index)
+    else
     {
-        const stickers::StickerPanelEntry &entry = view.entries[index];
-        const int column = static_cast<int>(index) % grid.columns;
-        const int row = static_cast<int>(index) / grid.columns;
-        const float x = gridLeft + static_cast<float>(column) * (cell + kCellGapDip);
-        const float y = rowTop + static_cast<float>(row) * (cell + kCellGapDip);
-        msimeui::Brush cellBrush{};
-        cellBrush.fill = view.selected == static_cast<int>(index) ? impl_->highlight : WithAlpha(impl_->text, 0.04f);
-        cellBrush.radiusX = 6.0f;
-        cellBrush.radiusY = 6.0f;
-        auto background = std::make_shared<msimeui::Border>(cellBrush);
-        background->SetWidth(cell);
-        background->SetHeight(cell);
-        content->AddChildAt(background, x, y);
-        if (!entry.path.empty())
+        // 最后一页不满一行时按实际张数居中；两行排法里第一行总是满的。
+        const int filledColumns = (std::min)(grid.columns, static_cast<int>(view.entries.size()));
+        const float gridWidth =
+            circle * static_cast<float>(filledColumns) + kCircleGapDip * static_cast<float>(filledColumns - 1);
+        const float gridLeft = (std::max)(0.0f, (contentWidth - gridWidth) * 0.5f);
+        for (size_t index = 0; index < view.entries.size() && index < FanyImeIpc::kStickerPanelPageSize; ++index)
         {
-            // msimeui::Image 用 WIC 解首帧（GIF 就是第一帧），按 Uniform 缩进正方形格子。
-            auto image = std::make_shared<msimeui::Image>(entry.path);
-            image->SetStretch(msimeui::ImageStretch::Uniform);
-            image->SetWidth(cell - 8.0f);
-            image->SetHeight(cell - 8.0f);
-            content->AddChildAt(image, x + 4.0f, y + 4.0f);
+            const stickers::StickerPanelEntry &entry = view.entries[index];
+            const int column = static_cast<int>(index) % grid.columns;
+            const int row = static_cast<int>(index) / grid.columns;
+            const float x = gridLeft + static_cast<float>(column) * (circle + kCircleGapDip);
+            const float y = rowTop + static_cast<float>(row) * (blockHeight + kCircleGapDip);
+            // 底衬圆：图还没解出来（坏文件）时也能看见格子。
+            msimeui::Brush halo{};
+            halo.fill = WithAlpha(impl_->text, 0.05f);
+            halo.strokeWidth = 0.0f;
+            halo.radiusX = circle * 0.5f;
+            halo.radiusY = circle * 0.5f;
+            auto background = std::make_shared<msimeui::Border>(halo);
+            background->SetWidth(circle);
+            background->SetHeight(circle);
+            content->AddChildAt(background, x, y);
+            if (!entry.path.empty())
+            {
+                // WIC 解首帧（GIF 就是第一帧）；UniformToFill 让图铺满圆，圆形遮罩裁掉四角。
+                auto image = std::make_shared<msimeui::Image>(entry.path);
+                image->SetStretch(msimeui::ImageStretch::UniformToFill);
+                image->SetClipShape(msimeui::ImageClipShape::Circle);
+                image->SetWidth(circle);
+                image->SetHeight(circle);
+                content->AddChildAt(image, x, y);
+            }
+            if (view.selected == static_cast<int>(index))
+            {
+                msimeui::Brush ring{};
+                ring.fill = D2D1::ColorF(0, 0.0f);
+                ring.stroke = WithAlpha(impl_->text, 0.8f);
+                ring.strokeWidth = 2.0f;
+                ring.radiusX = circle * 0.5f;
+                ring.radiusY = circle * 0.5f;
+                auto outline = std::make_shared<msimeui::Border>(ring);
+                outline->SetWidth(circle);
+                outline->SetHeight(circle);
+                content->AddChildAt(outline, x, y);
+            }
+            // 编号底块贴着圆的下沿，横向以圆心对齐：底块和圆都用同一组 DIP 坐标，缩放时一起变。
+            const float badgeX = x + (circle - kBadgeWidthDip) * 0.5f;
+            const float badgeY = y + circle + kBadgeGapDip;
+            msimeui::Brush badgeBrush{};
+            badgeBrush.fill = WithAlpha(impl_->text, 0.06f);
+            badgeBrush.strokeWidth = 0.0f;
+            badgeBrush.radiusX = kBadgeHeightDip * 0.5f;
+            badgeBrush.radiusY = kBadgeHeightDip * 0.5f;
+            auto badge = std::make_shared<msimeui::Border>(badgeBrush);
+            badge->SetWidth(kBadgeWidthDip);
+            badge->SetHeight(kBadgeHeightDip);
+            content->AddChildAt(badge, badgeX, badgeY);
+            auto number =
+                std::make_shared<msimeui::TextBlock>(entry.label, kNumberFontSize, WithAlpha(impl_->text, 0.75f));
+            number->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+            number->SetTextLayoutPadding(msimeui::Thickness{0.0f, 0.0f, 0.0f, 0.0f});
+            number->SetWidth(kBadgeWidthDip);
+            number->SetHeight(kBadgeHeightDip);
+            content->AddChildAt(number, badgeX, badgeY);
+            // 命中测试用窗口客户区坐标：内容区在外框内边距里面。
+            impl_->cells.push_back(
+                {x + kPanelPaddingDip, y + kPanelPaddingDip, circle, blockHeight, static_cast<int>(index)});
         }
-        // 序号放在左上角的小底块上，压在图上也看得清。
-        msimeui::Brush badgeBrush{};
-        badgeBrush.fill = WithAlpha(impl_->surface, 0.85f);
-        badgeBrush.radiusX = 4.0f;
-        badgeBrush.radiusY = 4.0f;
-        auto badge = std::make_shared<msimeui::Border>(badgeBrush);
-        badge->SetWidth(16.0f);
-        badge->SetHeight(16.0f);
-        content->AddChildAt(badge, x + 2.0f, y + 2.0f);
-        auto number = std::make_shared<msimeui::TextBlock>(entry.label, kNumberFontSize, WithAlpha(impl_->text, 0.85f));
-        number->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-        number->SetWidth(16.0f);
-        number->SetHeight(16.0f);
-        content->AddChildAt(number, x + 2.0f, y + 2.0f);
-        // 命中测试用窗口客户区坐标：内容区在外框内边距里面。
-        impl_->cells.push_back({x + kPanelPaddingDip, y + kPanelPaddingDip, cell, cell, static_cast<int>(index)});
+        contentHeight =
+            rowTop + static_cast<float>(grid.rows) * blockHeight + static_cast<float>(grid.rows - 1) * kCircleGapDip;
     }
     // 面板高度贴合内容，不留大片空白。
-    impl_->heightDip = static_cast<int>(std::ceil(rowTop + gridHeight + kPanelPaddingDip * 2.0f));
+    impl_->heightDip = static_cast<int>(std::ceil(contentHeight + kPanelPaddingDip * 2.0f));
 
     msimeui::Brush card{};
     card.fill = impl_->surface;
@@ -301,7 +424,7 @@ void StickerPanelPresenter::Show(const stickers::StickerPanelView &view)
     // 换一页会重建场景，旧菜单和它撑大的窗口先收回去。
     CloseContextMenu(true);
     impl_->view = view;
-    // 宽度同候选窗（最小 360 DIP），高度约为候选窗的两倍（设计稿第 2.1 节）。
+    // 宽度同候选窗（最小 360 DIP）；高度由 RebuildScene 按分组栏和缩略图排法算，贴合内容。
     RECT candidate{};
     const FLOAT dpi = impl_->window->GetDpi();
     const float scale = dpi > 0.0f ? dpi / 96.0f : 1.0f;
@@ -310,7 +433,6 @@ void StickerPanelPresenter::Show(const stickers::StickerPanelView &view)
         impl_->widthDip = (std::max)(stickers::kStickerPanelMinWidthDip,
                                      static_cast<int>(std::lround((candidate.right - candidate.left) / scale)));
     }
-    // 高度由 RebuildScene 按格子排法算。
     visible_ = true;
     RebuildScene();
     PlaceAndShow();
@@ -321,6 +443,7 @@ void StickerPanelPresenter::Hide()
     CloseContextMenu(false);
     visible_ = false;
     impl_->cells.clear();
+    impl_->groupChips.clear();
     if (hwnd_)
         ShowWindow(hwnd_, SW_HIDE);
 }
@@ -368,6 +491,21 @@ int StickerPanelPresenter::HitTestItem(POINT screen_point) const
     {
         if (dip.x >= cell.x && dip.x <= cell.x + cell.width && dip.y >= cell.y && dip.y <= cell.y + cell.height)
             return cell.index;
+    }
+    return -1;
+}
+
+int StickerPanelPresenter::HitTestGroup(POINT screen_point) const
+{
+    if (!visible_ || !hwnd_ || !impl_->window)
+        return -1;
+    POINT client = screen_point;
+    ScreenToClient(hwnd_, &client);
+    const msimeui::PointF dip = impl_->window->ClientPixelsToDips(client);
+    for (const auto &chip : impl_->groupChips)
+    {
+        if (dip.x >= chip.x && dip.x <= chip.x + chip.width && dip.y >= chip.y && dip.y <= chip.y + chip.height)
+            return chip.index;
     }
     return -1;
 }
@@ -535,6 +673,13 @@ bool StickerPanelPresenter::HandleMessage(UINT message, WPARAM wParam, LPARAM lP
         impl_->window->DispatchImportedMessage(message, wParam, lParam);
         Present();
         return true;
+    case WM_MOUSEWHEEL:
+    case WM_MOUSEHWHEEL:
+        // 菜单里记的是当前页第几张：切分组前先关菜单，别让滚轮把菜单项指向别的图。
+        if (!impl_->contextMenuOpen)
+            return false;
+        CloseContextMenu(true);
+        return false;
     case WM_RBUTTONUP:
         // 菜单开着时右键先关菜单；关着时交给窗口过程去打开它。
         if (!impl_->contextMenuOpen)
