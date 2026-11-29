@@ -11,11 +11,14 @@ namespace candidate_sticker_smiley
 // 图标与相邻文字的间距（DIP）。
 inline constexpr float kGapDip = 4.0f;
 
-// 图标直径约等于英文行提示（hint）的字高。
+// 图标直径比英文行提示（hint）的字高略大，小了眼睛和嘴糊成一团、也不好点。
 inline float IconSize(float hintFontSize)
 {
-    return std::round((std::max)(10.0f, hintFontSize * 1.15f));
+    return std::round((std::max)(12.0f, hintFontSize * 1.4f));
 }
+
+// 点击判定比图标四周各宽出这么多（DIP）：图标只有十几像素，按画出来的大小判定很容易点空。
+inline constexpr float kHitSlopDip = 4.0f;
 
 // 英文行里为图标让出的宽度：图标本身加一个间距，hint 相应左移。
 inline float EnglishLineReserve(float iconSize, bool visible)

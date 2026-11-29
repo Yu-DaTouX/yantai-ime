@@ -523,8 +523,11 @@ void CandidateStickerSmiley::Render(msimeui::DeviceResources &deviceResources)
 bool CandidateStickerSmiley::HitTest(const msimeui::PointF &point) const
 {
     const msimeui::RectF box = Box();
-    return visible_ && point.x >= box.x && point.x < box.x + box.width && point.y >= box.y &&
-           point.y < box.y + box.height;
+    if (!visible_ || box.width <= 0.0f || box.height <= 0.0f)
+        return false;
+    const float slop = candidate_sticker_smiley::kHitSlopDip;
+    return point.x >= box.x - slop && point.x < box.x + box.width + slop && point.y >= box.y - slop &&
+           point.y < box.y + box.height + slop;
 }
 
 bool CandidateStickerSmiley::OnMouseDown(const POINT &point, WPARAM)

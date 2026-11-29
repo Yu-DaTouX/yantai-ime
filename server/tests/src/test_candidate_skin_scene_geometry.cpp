@@ -235,7 +235,7 @@ TEST_CASE(candidate_sticker_smiley_fits_only_when_the_row_has_room)
     REQUIRE(!OnCandidateRow(0.0f, 0.0f, 8.0f, 24.0f, 0.0f, 5.0f, 12.0f).visible);
 
     // 英文行存在时给图标让出的宽度就是图标加一个间距，隐藏时为 0（卡片高度和宽度都不变）。
-    REQUIRE(std::fabs(candidate_sticker_smiley::IconSize(10.0f) - 12.0f) < 0.01f);
+    REQUIRE(std::fabs(candidate_sticker_smiley::IconSize(10.0f) - 14.0f) < 0.01f);
     REQUIRE(std::fabs(candidate_sticker_smiley::EnglishLineReserve(12.0f, true) -
                       (12.0f + candidate_sticker_smiley::kGapDip)) < 0.01f);
     REQUIRE(std::fabs(candidate_sticker_smiley::EnglishLineReserve(12.0f, false)) < 0.01f);
