@@ -50,8 +50,8 @@ bool ParseChatResponse(const std::string &body, std::string *content, std::strin
 // 抄写结果清洗：去空白与首尾引号；「无」、复读、超长一律返回空串（当作这张图没有文字）。
 std::string CleanTranscribedText(const std::string &raw);
 bool LooksRepeated(const std::string &text); // 同一字符连续超过 6 次，或超过 40 个字符
-// 只留下情绪词表里的词；按出现顺序去重，最多 3 个。
-std::vector<std::string> ParseEmotionWords(const std::string &raw);
+// 只留下情绪词表里的词；按出现顺序去重，最多 2 个。
+std::vector<std::string> ParseEmotionWords(const std::string &answer);
 std::string Base64Encode(const std::vector<std::uint8_t> &bytes);
 // 解码文件、合成到白底、最长边缩到 512 像素以内，再编码成 PNG data URL。
 bool EncodeImageDataUrl(const std::filesystem::path &path, std::string *data_url, std::string *error);

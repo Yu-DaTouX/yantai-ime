@@ -168,10 +168,9 @@ TEST_CASE(auto_tag_clean_transcribed_text_rejects_no_text_and_repetition)
 TEST_CASE(auto_tag_emotion_words_are_filtered_to_the_list)
 {
     const auto words = stickers::autotag::ParseEmotionWords("开心、害羞、喜欢");
-    REQUIRE_EQ(words.size(), 3u);
+    REQUIRE_EQ(words.size(), 2u); // 小模型爱多给词，只留前两个
     REQUIRE_EQ(words[0], "开心");
     REQUIRE_EQ(words[1], "害羞");
-    REQUIRE_EQ(words[2], "喜欢");
 
     const auto punctuated = stickers::autotag::ParseEmotionWords("「生气」，无语。");
     REQUIRE_EQ(punctuated.size(), 2u);
@@ -179,12 +178,16 @@ TEST_CASE(auto_tag_emotion_words_are_filtered_to_the_list)
     REQUIRE_EQ(punctuated[1], "无语");
 
     const auto filtered = stickers::autotag::ParseEmotionWords("开心、胡说、可爱、难过、震惊");
-    REQUIRE_EQ(filtered.size(), 3u); // 只留词表内、最多三个
+    REQUIRE_EQ(filtered.size(), 2u); // 只留词表内、最多两个；「可爱」是外观不是情绪，不在词表里
     REQUIRE_EQ(filtered[0], "开心");
-    REQUIRE_EQ(filtered[1], "可爱");
-    REQUIRE_EQ(filtered[2], "难过");
+    REQUIRE_EQ(filtered[1], "难过");
 
     REQUIRE(stickers::autotag::ParseEmotionWords("这不是一个情绪词").empty());
+
+    // 先描述后下结论：描述里出现的词不算，只认「情绪：」后面的。
+    const auto described = stickers::autotag::ParseEmotionWords("图中人物低着头，似乎在表达期待或害羞。\n\n情绪：委屈");
+    REQUIRE_EQ(described.size(), 1u);
+    REQUIRE_EQ(described[0], "委屈");
 }
 
 TEST_CASE(auto_tag_request_body_is_openai_compatible)

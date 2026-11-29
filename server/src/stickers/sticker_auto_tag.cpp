@@ -29,17 +29,19 @@ using nlohmann::json;
 namespace stickers::autotag
 {
 const char *const kTranscribePrompt = "只抄写图中出现的文字，原样输出，不翻译不解释；没有文字就只输出：无";
+// 先让模型描述表情和动作，再从词表里挑一个：实测 2B 模型直接挑词时大半图片都答「害羞」「期待」，
+// 先描述再下结论明显更贴图（しゅん→委屈、！→震惊）。
 const char *const kEmotionPrompt =
-    "这张表情包表达什么情绪或态度？从下列词中选 1-3 个，用顿号分隔，只输出词：开心、感谢、喜欢、害羞、"
-    "委屈、难过、生气、无语、尴尬、震惊、疑惑、期待、得意、困、饿、加油、晚安、早安、再见、好的、拒绝、"
-    "道歉、可爱";
+    "先用一句话描述图中人物的表情和动作，然后另起一行写「情绪：」并从这些词里选一个最贴切的："
+    "开心、感谢、喜欢、害羞、委屈、难过、生气、无语、尴尬、震惊、疑惑、期待、得意、困、饿、加油、晚安、"
+    "早安、再见、好的、拒绝、道歉";
 
 namespace
 {
 constexpr int kRequestTimeoutMs = 60000;
 constexpr int kMaxImagePixels = 512;
 constexpr int kMaxOcrTokens = 96;
-constexpr int kMaxEmotionTokens = 32;
+constexpr int kMaxEmotionTokens = 160;
 constexpr size_t kMaxResponseBytes = 8u * 1024u * 1024u;
 constexpr size_t kMaxTagCodePoints = 40;
 constexpr size_t kMaxSameCharacterRun = 6;
@@ -367,7 +369,7 @@ const std::vector<std::string> &EmotionWords()
 {
     static const std::vector<std::string> words = {"开心", "感谢", "喜欢", "害羞", "委屈", "难过", "生气", "无语",
                                                    "尴尬", "震惊", "疑惑", "期待", "得意", "困",   "饿",   "加油",
-                                                   "晚安", "早安", "再见", "好的", "拒绝", "道歉", "可爱"};
+                                                   "晚安", "早安", "再见", "好的", "拒绝", "道歉"};
     return words;
 }
 
@@ -513,8 +515,19 @@ std::string CleanTranscribedText(const std::string &raw)
     return cleaned;
 }
 
-std::vector<std::string> ParseEmotionWords(const std::string &raw)
+std::vector<std::string> ParseEmotionWords(const std::string &answer)
 {
+    // 回答前半是描述，里面常出现词表里的词（「似乎在表达期待」）；有「情绪：」时只看它后面那段。
+    std::string raw = answer;
+    for (const char *marker : {"情绪：", "情绪:"})
+    {
+        const size_t at = raw.rfind(marker);
+        if (at != std::string::npos)
+        {
+            raw = raw.substr(at + std::char_traits<char>::length(marker));
+            break;
+        }
+    }
     std::vector<std::string> result;
     const std::vector<std::string> &allowed = EmotionWords();
     std::string token;
@@ -525,7 +538,7 @@ std::vector<std::string> ParseEmotionWords(const std::string &raw)
         {
             if (token == word)
             {
-                if (std::find(result.begin(), result.end(), word) == result.end() && result.size() < 3)
+                if (std::find(result.begin(), result.end(), word) == result.end() && result.size() < 2)
                     result.push_back(word);
                 break;
             }
