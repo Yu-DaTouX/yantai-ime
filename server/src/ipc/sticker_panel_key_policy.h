@@ -27,7 +27,7 @@ enum class StickerPanelKey
 struct StickerPanelKeyRoute
 {
     StickerPanelKey key = StickerPanelKey::None;
-    int digit = 0;     // SelectDigit 时是 1–8
+    int digit = 0;      // SelectDigit 时是 1–8
     char character = 0; // SearchChar 时是要追加的小写字母
 };
 
@@ -120,9 +120,8 @@ inline bool IsSeparator(std::string_view piece)
     {
         const char ch = piece[0];
         return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == ',' || ch == '.' || ch == '!' ||
-               ch == '?' || ch == ';' || ch == ':' || ch == '"' || ch == '\'' || ch == '-' || ch == '/' ||
-               ch == '\\' || ch == '(' || ch == ')' || ch == '[' || ch == ']' || ch == '<' || ch == '>' ||
-               ch == '~' || ch == '|';
+               ch == '?' || ch == ';' || ch == ':' || ch == '"' || ch == '\'' || ch == '-' || ch == '/' || ch == '\\' ||
+               ch == '(' || ch == ')' || ch == '[' || ch == ']' || ch == '<' || ch == '>' || ch == '~' || ch == '|';
     }
     static constexpr std::string_view kSeparators[] = {
         "\xEF\xBC\x8C", // ，

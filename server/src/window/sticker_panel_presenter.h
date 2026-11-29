@@ -21,13 +21,13 @@ struct StickerPanelEntry
 
 struct StickerPanelView
 {
-    std::wstring term;  // 当前匹配词（如「我的呢」）
-    int tab = 0;        // 0 匹配 / 1 最近 / 2 收藏 / 3 全部
-    int page = 1;       // 从 1 开始
+    std::wstring term; // 当前匹配词（如「我的呢」）
+    int tab = 0;       // 0 匹配 / 1 最近 / 2 收藏 / 3 全部
+    int page = 1;      // 从 1 开始
     int page_count = 1;
-    int selected = 0;   // 高亮的是本页第几张（0 起），-1 表示没有
+    int selected = 0; // 高亮的是本页第几张（0 起），-1 表示没有
     std::vector<StickerPanelEntry> entries;
-    std::wstring hint;  // 无结果/搜索为空时的灰字提示
+    std::wstring hint; // 无结果/搜索为空时的灰字提示
 };
 } // namespace stickers
 

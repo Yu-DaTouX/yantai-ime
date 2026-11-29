@@ -11,12 +11,16 @@
 #define THIRDPARTY_NEXTPAGE static_cast<WORD>(0xF003)
 #define THIRDPARTY_PREVPAGE static_cast<WORD>(0xF004)
 
+#include "KeyRoutingPolicy.h"
+
 namespace key_event_sink_detail
 {
 KEYSTROKE_FUNCTION SegmentEditFunction(UINT code, UINT modifiers);
 // CaptureIpcModifiers() 和修饰键判定在 ModifierState.h：读消息发出时的状态（GetKeyState），
 // 不读此刻的物理键盘。
 bool IsEnglishInputModeToggle(UINT code, UINT modifiers);
+// 表情面板的快捷键（[keybindings] sticker_panel），只在有候选窗时吃键。
+bool IsStickerPanelToggle(UINT code, UINT modifiers);
 // Ctrl+Enter / Ctrl+1..9 on a candidate: the chords plus the gloss switch they hang off.
 // 候选词英文上屏（[keybindings] commit_english / english_senses）：上屏英文行、展开全部词义。
 bool IsEnglishCommitShortcut(UINT code, UINT modifiers);

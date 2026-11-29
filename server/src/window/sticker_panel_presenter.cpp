@@ -149,8 +149,8 @@ void StickerPanelPresenter::RebuildScene()
     impl_->cells.clear();
     const float rowTop = kHeaderHeightDip + kHeaderGapDip;
     const float rowHeight = static_cast<float>(impl_->heightDip) - rowTop - kPanelPaddingDip;
-    const float cellWidth = (std::max)(
-        24.0f, (contentWidth - kCellGapDip * 7.0f) / static_cast<float>(FanyImeIpc::kStickerPanelPageSize));
+    const float cellWidth =
+        (std::max)(24.0f, (contentWidth - kCellGapDip * 7.0f) / static_cast<float>(FanyImeIpc::kStickerPanelPageSize));
 
     if (view.entries.empty())
     {
@@ -202,8 +202,7 @@ void StickerPanelPresenter::RebuildScene()
     frame->SetChild(content);
     frame->SetWidth(static_cast<float>(impl_->widthDip));
     frame->SetHeight(static_cast<float>(impl_->heightDip));
-    frame->SetPadding(
-        msimeui::Thickness{kPanelPaddingDip, kPanelPaddingDip, kPanelPaddingDip, kPanelPaddingDip});
+    frame->SetPadding(msimeui::Thickness{kPanelPaddingDip, kPanelPaddingDip, kPanelPaddingDip, kPanelPaddingDip});
     root->AddChildAt(frame, 0.0f, 0.0f);
     impl_->root = root;
     impl_->scene = std::make_unique<msimeui::Scene>();
@@ -214,8 +213,7 @@ void StickerPanelPresenter::RebuildScene()
 RECT StickerPanelPresenter::PreferredRect(int width_px, int height_px) const
 {
     RECT candidate{};
-    if (::global_hwnd && IsWindow(::global_hwnd) &&
-        GetWindowRect(::global_hwnd, &candidate) != FALSE)
+    if (::global_hwnd && IsWindow(::global_hwnd) && GetWindowRect(::global_hwnd, &candidate) != FALSE)
     {
         // 宿主带一圈阴影留白；卡片本身在中间，去掉左右/上下的留白让面板贴着卡片。
         const int insetX = static_cast<int>((candidate.right - candidate.left) * 0.03f);
@@ -254,8 +252,8 @@ void StickerPanelPresenter::PlaceAndShow()
     const int widthPx = static_cast<int>(std::lround(impl_->widthDip * scale));
     const int heightPx = static_cast<int>(std::lround(impl_->heightDip * scale));
     const RECT target = PreferredRect(widthPx, heightPx);
-    SetWindowPos(hwnd_, HWND_TOPMOST, target.left, target.top, target.right - target.left,
-                 target.bottom - target.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetWindowPos(hwnd_, HWND_TOPMOST, target.left, target.top, target.right - target.left, target.bottom - target.top,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
     impl_->window->Invalidate();
     UpdateWindow(hwnd_);
 }

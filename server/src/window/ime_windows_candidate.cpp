@@ -7,6 +7,7 @@
 #include "ipc/ipc.h"
 #include "ime_windows.h"
 #include "window/candidate_presenter.h"
+#include "window/sticker_panel_presenter.h"
 #include "window/sticker_panel_actions.h"
 #include "window/floating_toolbar_presenter.h"
 #include "window/caret_fallback.h"
@@ -199,6 +200,9 @@ int FineTuneWindow(HWND /*hwnd*/)
         CandidatePresenter::Instance().ShowFromGlobalState(layoutCaret);
         NotePlacedCandidateCaret(layoutCaret);
     }
+    // 面板贴着候选窗：候选窗挪了，面板跟着挪（在它上面重建一次卡片即回到新的正下方/上方）。
+    if (FanyNamedPipe::IsStickerPanelActive())
+        StickerPanelPresenter::Instance().Present();
     return 0;
 }
 

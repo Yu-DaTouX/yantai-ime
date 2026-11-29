@@ -17,7 +17,7 @@ inline constexpr int kStickerPanelMinHeightDip = 96;
 
 struct StickerPanelPlacement
 {
-    RECT rect{};      // 物理像素，屏幕坐标
+    RECT rect{};        // 物理像素，屏幕坐标
     bool above = false; // 翻转到了候选窗上方
     int widthDip = 0;
     int heightDip = 0;

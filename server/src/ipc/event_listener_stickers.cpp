@@ -80,8 +80,8 @@ void LoadPanelItems()
     }
     else
     {
-        for (auto &sticker : stickers::StickerLibrary::Shared().List(stickers::StickerLibrary::Filter::All,
-                                                                      kStickerPanelFetchLimit))
+        for (auto &sticker :
+             stickers::StickerLibrary::Shared().List(stickers::StickerLibrary::Filter::All, kStickerPanelFetchLimit))
             AppendSticker(std::move(sticker));
     }
     const int pageCount = PageCount();
@@ -148,8 +148,8 @@ void CommitStickerPanelItem(int index)
         return;
     const stickers::Sticker sticker = g_panel.items[item].sticker;
     std::vector<int64_t> shown;
-    for (size_t offset = PageStart(); offset < g_panel.items.size() && shown.size() < 3 &&
-                                     offset < PageStart() + FanyImeIpc::kStickerPanelPageSize;
+    for (size_t offset = PageStart();
+         offset < g_panel.items.size() && shown.size() < 3 && offset < PageStart() + FanyImeIpc::kStickerPanelPageSize;
          ++offset)
         shown.push_back(g_panel.items[offset].sticker.id);
     (void)stickers::StickerLibrary::Shared().RecordPick(g_panel.term, sticker.id, shown);

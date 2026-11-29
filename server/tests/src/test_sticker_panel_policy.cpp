@@ -41,8 +41,7 @@ TEST_CASE(sticker_panel_key_actions)
     REQUIRE(shifted.key == StickerPanelKey::SearchChar);
     REQUIRE_EQ(shifted.character, 'm');
     // Ctrl / Alt 组合键归宿主程序（例如 Ctrl+C 照常复制）。
-    REQUIRE(RouteStickerPanelKey('C', L'c', FanyImeKeyChord::Control, true, true, true).key ==
-            StickerPanelKey::None);
+    REQUIRE(RouteStickerPanelKey('C', L'c', FanyImeKeyChord::Control, true, true, true).key == StickerPanelKey::None);
     REQUIRE(RouteStickerPanelKey(0x25, 0, FanyImeKeyChord::Alt, true, true, true).key == StickerPanelKey::None);
 }
 

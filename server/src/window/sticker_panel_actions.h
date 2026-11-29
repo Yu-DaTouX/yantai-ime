@@ -7,6 +7,8 @@
 
 namespace FanyNamedPipe
 {
+// 面板是否打开（候选窗移动时要跟着挪）。
+bool IsStickerPanelActive();
 // 面板打开时按 1–8：index 从 0 起，对应本页第几张。
 void CommitStickerPanelItem(int index);
 // 缩略图右键菜单：「这个词别再出这张」与收藏/取消收藏。
