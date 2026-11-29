@@ -805,6 +805,40 @@ void Window::FocusVisual(Visual *visual)
     SetFocusedVisual(visual);
 }
 
+void Window::ForgetVisualTree(const Visual *root)
+{
+    if (!root)
+    {
+        return;
+    }
+    const auto inTree = [root](const Visual *visual) {
+        for (; visual; visual = visual->GetParentVisual())
+        {
+            if (visual == root)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (inTree(focusedVisual_))
+    {
+        SetFocusedVisual(nullptr);
+    }
+    if (inTree(hoveredVisual_))
+    {
+        hoveredVisual_ = nullptr;
+    }
+    if (inTree(capturedVisual_))
+    {
+        capturedVisual_ = nullptr;
+        if (hwnd_ && GetCapture() == hwnd_)
+        {
+            ReleaseCapture();
+        }
+    }
+}
+
 void Window::SetWindowStyle(DWORD style, DWORD extendedStyle)
 {
     if (!hwnd_)

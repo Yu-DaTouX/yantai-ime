@@ -127,6 +127,27 @@ TEST_CASE(window_click_inside_focused_field_keeps_text_input)
         CheckClickFocus(dpi, true);
 }
 
+TEST_CASE(window_drops_focus_when_container_replaces_focused_subtree)
+{
+    FocusTestWindow window;
+    auto field = std::make_shared<FocusProbe>();
+    auto column = std::make_shared<StackPanel>();
+    column->AddChild(field);
+    auto host = std::make_shared<Container>(column);
+    auto scene = std::make_unique<Scene>();
+    scene->SetRoot(host);
+    window.SetScene(std::move(scene));
+    window.FocusVisual(field.get());
+
+    // A settings page rebuilds its detail card from a button handler; the old field must
+    // stop receiving input even while something else still holds it.
+    host->SetChild(std::make_shared<StackPanel>());
+    REQUIRE(field->blurCount == 1);
+    window.DispatchImportedMessage(WM_CHAR, L'a', 0);
+    window.DispatchImportedMessage(WM_TIMER, 1, 0);
+    REQUIRE(field->charCount == 0);
+}
+
 TEST_CASE(window_mouse_only_click_target_keeps_text_field_focus)
 {
     for (float dpi : {96.0f, 120.0f, 144.0f, 192.0f})

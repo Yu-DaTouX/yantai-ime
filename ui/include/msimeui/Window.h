@@ -77,6 +77,10 @@ class Window
     // Re-evaluates which visual is under the cursor, e.g. after content scrolled or
     // was replaced without the mouse moving.
     void RefreshHover();
+    // Drops focus, hover and capture that point into `root`'s subtree. Containers call it
+    // when they detach a child, so a subtree replaced from inside a click handler cannot
+    // leave a dangling pointer behind (e.g. a focused TextBox hit by the caret timer).
+    void ForgetVisualTree(const Visual *root);
 
     void SetScene(std::unique_ptr<Scene> scene);
 

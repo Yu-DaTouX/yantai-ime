@@ -846,6 +846,10 @@ void Visual::ReleaseChild(const std::shared_ptr<Visual> &child)
 {
     if (child && child->GetParent() == this)
     {
+        if (window_)
+        {
+            window_->ForgetVisualTree(child.get());
+        }
         child->SetParent(nullptr);
     }
 }
