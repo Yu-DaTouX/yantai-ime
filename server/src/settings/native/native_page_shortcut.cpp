@@ -721,6 +721,15 @@ class ShortcutEditor : public msimeui::Container
         });
     }
 
+    ~ShortcutEditor() override
+    {
+        // 页面重建时编辑器先析构，别把野指针留在全局列表里。
+        std::vector<ShortcutEditor *> &editors = Recorder().editors;
+        editors.erase(std::remove(editors.begin(), editors.end(), this), editors.end());
+        if (Recorder().active == this)
+            Recorder().active = nullptr;
+    }
+
     const std::string &EditorId() const
     {
         return editorId_;
@@ -1011,10 +1020,56 @@ bool ParseMetadata(const Json &value, ShortcutMetadata &out)
 }
 } // namespace
 
+// 快捷键页和表情包页共用：每页新建自己的编辑器，但所有页面共享同一份 configSnapshot 元数据。
+// 页面重建时编辑器析构会从列表里摘掉自己，不会留下野指针。
+VisualPtr BuildInputStateShortcutEditorList(PageContext &context, const std::vector<ShortcutEditorRow> &rows)
+{
+    RecorderState &state = Recorder();
+    state.model = &context.model;
+    auto list = std::make_shared<Column>(0.0f);
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        auto editor = std::make_shared<ShortcutEditor>(rows[i].editor, rows[i].defaultBinding);
+        state.editors.push_back(editor.get());
+        list->Add(RuledRow(RowLabel(rows[i].label), editor, false, i > 0));
+    }
+    SettingsModel *model = &context.model;
+    context.OnConfig([model]() {
+        RecorderState &state = Recorder();
+        const Json *value = model->Find("keybindings.input_state_shortcuts");
+        ShortcutMetadata metadata;
+        if (!value || !ParseMetadata(*value, metadata))
+            return;
+        const bool changed = !state.hasMetadata || state.metadata.raw != metadata.raw;
+        state.metadata = std::move(metadata);
+        state.hasMetadata = true;
+        state.EndSaving();
+        if (changed && state.active)
+            state.active->Finish();
+        for (ShortcutEditor *editor : state.editors)
+        {
+            const ShortcutAction *action = nullptr;
+            for (const auto &item : state.metadata.actions)
+            {
+                if (item.editor == editor->EditorId())
+                    action = &item;
+            }
+            if (!action)
+                continue;
+            if (!action->problem.empty())
+                editor->Finish(Problem(*action));
+            else if (changed || !state.active)
+                editor->Finish();
+            else
+                editor->Render();
+        }
+    });
+    return list;
+}
+
 VisualPtr BuildShortcutPage(PageContext &context)
 {
     PageBuilder page(L"快捷键");
-    SettingsModel *model = &context.model;
 
     // 简繁切换
     {
@@ -1040,58 +1095,17 @@ VisualPtr BuildShortcutPage(PageContext &context)
 
     // 输入状态切换
     {
-        RecorderState &state = Recorder();
-        state = RecorderState{};
-        state.model = model;
         auto column = std::make_shared<Column>(0.0f);
         column->Add(Heading(L"输入状态切换", L"支持 Ctrl 或 Ctrl+Shift 组合"));
-        auto list = std::make_shared<Column>(0.0f);
-        const std::pair<const char *, const wchar_t *> rows[] = {{"englishCandidatesHotkey", L"切换英文候选模式"},
-                                                                 {"fullWidthHotkey", L"全角 / 半角切换"},
-                                                                 {"punctuationHotkey", L"中文 / 英文标点切换"},
-                                                                 {"stickerPanelHotkey", L"打开表情面板"}};
-        const wchar_t *defaults[] = {L"Ctrl + Shift + E", L"Ctrl + Shift + Space", L"Ctrl + .", L"Ctrl + Shift + B"};
-        for (size_t i = 0; i < std::size(rows); ++i)
-        {
-            auto editor = std::make_shared<ShortcutEditor>(rows[i].first, defaults[i]);
-            state.editors.push_back(editor.get());
-            list->Add(RuledRow(RowLabel(rows[i].second), editor, false, i > 0));
-        }
-        column->Add(std::make_shared<TopRule>(list));
+        const std::vector<ShortcutEditorRow> rows = {
+            {"englishCandidatesHotkey", L"切换英文候选模式", L"Ctrl + Shift + E"},
+            {"fullWidthHotkey", L"全角 / 半角切换", L"Ctrl + Shift + Space"},
+            {"punctuationHotkey", L"中文 / 英文标点切换", L"Ctrl + ."},
+            {"stickerPanelHotkey", L"打开表情面板", L"Ctrl + Shift + B"},
+            {"stickerQuickSendHotkey", L"快速发送第一张表情", L"Ctrl + Shift + Q"}};
+        column->Add(std::make_shared<TopRule>(BuildInputStateShortcutEditorList(context, rows)));
         column->Add(MakeDescription(L"绑定后会占用当前软件的同名快捷键"));
         page.AddRaw(std::make_shared<FlatSection>(column), 18.0f);
-
-        // applyInputStateShortcuts()
-        context.OnConfig([model]() {
-            RecorderState &state = Recorder();
-            const Json *value = model->Find("keybindings.input_state_shortcuts");
-            ShortcutMetadata metadata;
-            if (!value || !ParseMetadata(*value, metadata))
-                return;
-            const bool changed = !state.hasMetadata || state.metadata.raw != metadata.raw;
-            state.metadata = std::move(metadata);
-            state.hasMetadata = true;
-            state.EndSaving();
-            if (changed && state.active)
-                state.active->Finish();
-            for (ShortcutEditor *editor : state.editors)
-            {
-                const ShortcutAction *action = nullptr;
-                for (const auto &item : state.metadata.actions)
-                {
-                    if (item.editor == editor->EditorId())
-                        action = &item;
-                }
-                if (!action)
-                    continue;
-                if (!action->problem.empty())
-                    editor->Finish(Problem(*action));
-                else if (changed || !state.active)
-                    editor->Finish();
-                else
-                    editor->Render();
-            }
-        });
     }
 
     // 提交

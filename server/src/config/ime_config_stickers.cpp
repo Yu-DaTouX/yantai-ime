@@ -1,4 +1,4 @@
-// 表情包配置：总开关、候选窗角标、上屏后恢复剪贴板，以及面板快捷键。
+// 表情包配置：总开关、上屏后恢复剪贴板，以及面板 / 快速回复快捷键。
 #include "config/ime_config_internal.h"
 #include "engine/contracts/input_state_shortcuts.h"
 #include "engine/contracts/key_chord.h"
@@ -32,15 +32,16 @@ bool SetConfiguredStickerRestoreClipboard(bool enabled)
     return true;
 }
 
-// 表情面板快捷键是 engine 契约 InputStateShortcuts 里的一项（Action::StickerPanel），读写、校验与
-// 下发给 TSF 都走通用路径；这里只是按名字取它，方便表情代码不必关心下标。
+// 表情面板与快速回复快捷键是 engine 契约 InputStateShortcuts 里的两项（Action::StickerPanel /
+// Action::StickerQuickSend），读写、校验与下发给 TSF 都走通用路径；这里只是按名字取它们，
+// 方便表情代码不必关心下标。
 namespace
 {
-std::size_t StickerPanelShortcutIndex()
+std::size_t StickerShortcutIndex(FanyImeInputStateShortcuts::Action action)
 {
     using namespace FanyImeInputStateShortcuts;
     for (std::size_t i = 0; i < Definitions.size(); ++i)
-        if (Definitions[i].action == Action::StickerPanel)
+        if (Definitions[i].action == action)
             return i;
     return Definitions.size();
 }
@@ -48,10 +49,23 @@ std::size_t StickerPanelShortcutIndex()
 
 const std::string &GetConfiguredStickerPanelBinding()
 {
-    return GetConfiguredInputStateShortcuts()[StickerPanelShortcutIndex()];
+    return GetConfiguredInputStateShortcuts()[StickerShortcutIndex(FanyImeInputStateShortcuts::Action::StickerPanel)];
 }
 
 bool SetConfiguredStickerPanelBinding(const std::string &binding)
 {
-    return SetConfiguredInputStateShortcut(StickerPanelShortcutIndex(), binding);
+    return SetConfiguredInputStateShortcut(StickerShortcutIndex(FanyImeInputStateShortcuts::Action::StickerPanel),
+                                           binding);
+}
+
+const std::string &GetConfiguredStickerQuickSendBinding()
+{
+    return GetConfiguredInputStateShortcuts()[StickerShortcutIndex(
+        FanyImeInputStateShortcuts::Action::StickerQuickSend)];
+}
+
+bool SetConfiguredStickerQuickSendBinding(const std::string &binding)
+{
+    return SetConfiguredInputStateShortcut(StickerShortcutIndex(FanyImeInputStateShortcuts::Action::StickerQuickSend),
+                                           binding);
 }

@@ -199,7 +199,7 @@ int CALLBACK WinMain(_In_ HINSTANCE hInstance, _In_ HINSTANCE /*hPrevInstance*/,
                                FanyNamedPipe::EnqueueMixedCandidates(std::move(result), input, generation);
                            });
     // 表情库：图片与 stickers.db 都在数据目录下；emoji 桥借用 others.db 的拼音表。总开关关着时不打开，
-    // 面板、候选窗角标与上屏都跟着一起不出现。
+    // 面板、候选窗笑脸、快速回复与上屏都跟着一起不出现。
     if (GetConfiguredStickersEnabled())
     {
         stickers::StickerLibrary::Shared().Open(CommonUtils::get_ime_data_path(),

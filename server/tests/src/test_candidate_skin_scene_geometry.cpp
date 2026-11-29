@@ -2,6 +2,7 @@
 
 #include "msimeui/Controls.h"
 #include "window/candidate_skin_scene.h"
+#include "window/candidate_sticker_smiley.h"
 
 #include <cmath>
 #include <filesystem>
@@ -217,4 +218,81 @@ TEST_CASE(candidate_skin_scene_visible_preedit_keeps_the_last_row_flush)
     REQUIRE(geometry.items.size() == 2);
     const msimeui::RectF &last = geometry.items.back();
     REQUIRE(std::fabs((last.y + last.height) - (geometry.content.y + geometry.content.height)) < 0.02f);
+}
+
+// 候选行右端的笑脸：文字内容右侧还要留一个间距才画，放不下宁可不出；竖直居中。
+TEST_CASE(candidate_sticker_smiley_fits_only_when_the_row_has_room)
+{
+    using candidate_sticker_smiley::OnCandidateRow;
+    const auto placement = OnCandidateRow(0.0f, 10.0f, 160.0f, 24.0f, 100.0f, 5.0f, 12.0f);
+    REQUIRE(placement.visible);
+    REQUIRE(std::fabs(placement.x - (160.0f - 5.0f - 12.0f)) < 0.01f);
+    REQUIRE(std::fabs(placement.y - (10.0f + (24.0f - 12.0f) * 0.5f)) < 0.01f);
+    REQUIRE(std::fabs(placement.size - 12.0f) < 0.01f);
+
+    // 文字一直排到行尾：不加高、不移行，直接不显示。
+    REQUIRE(!OnCandidateRow(0.0f, 0.0f, 160.0f, 24.0f, 155.0f, 5.0f, 12.0f).visible);
+    REQUIRE(!OnCandidateRow(0.0f, 0.0f, 8.0f, 24.0f, 0.0f, 5.0f, 12.0f).visible);
+
+    // 英文行存在时给图标让出的宽度就是图标加一个间距，隐藏时为 0（卡片高度和宽度都不变）。
+    REQUIRE(std::fabs(candidate_sticker_smiley::IconSize(10.0f) - 12.0f) < 0.01f);
+    REQUIRE(std::fabs(candidate_sticker_smiley::EnglishLineReserve(12.0f, true) -
+                      (12.0f + candidate_sticker_smiley::kGapDip)) < 0.01f);
+    REQUIRE(std::fabs(candidate_sticker_smiley::EnglishLineReserve(12.0f, false)) < 0.01f);
+}
+
+// 笑脸测量为 0：显示它不能把卡片撑高；英文行在时贴在那行右端，没有英文行时落在候选行右端。
+TEST_CASE(candidate_sticker_smiley_uses_the_free_space_without_adding_a_row)
+{
+    CandidateSkinScene scene;
+    CandidateSkinScene::Settings settings;
+    settings.skinsRoot = std::filesystem::u8path(MSIME_SKINS_PATH);
+    settings.skinId = "fluent";
+    settings.horizontal = false;
+    settings.fontSize = 16.0f;
+    settings.framePadding = {0.0f, 0.0f, 0.0f, 0.0f};
+    scene.Apply(settings);
+    scene.List()->SetItems({{L"1", L"\u7b54\u6848", L"", L"", {}}});
+    scene.EnglishLine()->SetLineVisible(true);
+    scene.EnglishLine()->SetContent(L"answer", L"n.", L"Ctrl+\u21b5");
+
+    const auto layout = [&scene]() {
+        const msimeui::SizeF natural = scene.Root()->MeasureInLayout({600.0f, 600.0f});
+        scene.Root()->ArrangeInLayout({0.0f, 0.0f, natural.width, natural.height});
+        return natural;
+    };
+
+    const float iconSize = scene.EnglishLine()->GetAppearance().stickerIconSize;
+    const msimeui::SizeF without = layout();
+    scene.EnglishLine()->SetStickerIconVisible(true);
+    scene.StickerSmiley()->SetVisible(true);
+    const msimeui::SizeF with = layout();
+    REQUIRE(std::fabs(with.height - without.height) < 0.01f);
+    const msimeui::RectF icon = scene.EnglishLine()->GetStickerIconBounds();
+    REQUIRE(icon.width > 0.0f);
+    REQUIRE(scene.StickerSmiley()->HitTest({icon.x + icon.width * 0.5f, icon.y + icon.height * 0.5f}));
+
+    // 英文行还在但高亮词没有释义：行是空的，笑脸改放候选行右端，卡片高度仍不变。
+    scene.EnglishLine()->SetContent(L"", L"", L"");
+    scene.EnglishLine()->SetStickerIconVisible(false);
+    scene.StickerSmiley()->InvalidateArrange();
+    const msimeui::SizeF emptyLine = layout();
+    REQUIRE(std::fabs(emptyLine.height - with.height) < 0.01f);
+    const msimeui::RectF emptyList = scene.List()->GetBounds();
+    REQUIRE(scene.StickerSmiley()->HitTest(
+        {emptyList.x + emptyList.width - scene.EnglishLine()->GetAppearance().padRight - iconSize * 0.5f,
+         scene.List()->GetItemBounds(0).y + scene.List()->GetItemBounds(0).height * 0.5f}));
+
+    // 没有英文行：同样的笑脸移到候选行右端，高度仍不变（和同样隐藏英文行、不显示笑脸时比）。
+    scene.EnglishLine()->SetStickerIconVisible(false);
+    scene.StickerSmiley()->SetVisible(false);
+    scene.EnglishLine()->SetLineVisible(false);
+    const msimeui::SizeF noLineWithout = layout();
+    scene.StickerSmiley()->SetVisible(true);
+    const msimeui::SizeF noLineWith = layout();
+    const float rowCenterY = scene.List()->GetItemBounds(0).y + scene.List()->GetItemBounds(0).height * 0.5f;
+    const msimeui::RectF list = scene.List()->GetBounds();
+    REQUIRE(scene.StickerSmiley()->HitTest(
+        {list.x + list.width - scene.EnglishLine()->GetAppearance().padRight - iconSize * 0.5f, rowCenterY}));
+    REQUIRE(std::fabs(noLineWith.height - noLineWithout.height) < 0.01f);
 }

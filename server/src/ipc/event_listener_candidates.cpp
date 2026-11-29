@@ -1,6 +1,7 @@
 // 候选页的构建与发布：按输入模式查候选（PrepareCandidateList）、组页并发布给候选窗，
 // 以及调频用的排序键和翻页时的候选扩展。
 #include "ipc/event_listener_internal.h"
+#include "ipc/sticker_panel_key_policy.h"
 #include <Windows.h>
 #include <string>
 #include <algorithm>
@@ -430,6 +431,11 @@ void PublishBuiltCandidatePage(const std::wstring &candidate_string)
             }
         }
     }
+    // 候选窗笑脸：开关与命中数在这里求值，界面只管画。英文词义清单页是英文列表，不提示；
+    // 候选已经清空时也不提示。
+    snapshot->sticker_count = g_english_senses_page_active || ui.items.empty()
+                                  ? 0
+                                  : Global::sticker_candidate_match_count.load(std::memory_order_relaxed);
     if (Global::candidate_expand_panel_open.load(std::memory_order_acquire) && !IsUiLessMode())
     {
         // 展开面板只显示文字，徽标与译文仍只在首行（当前页）上。
@@ -688,6 +694,8 @@ class CandidateBuildTimer
 void PrepareCandidateList(uint64_t client_id, uint64_t activation_epoch)
 {
     CandidateBuildTimer segment;
+    // 笑脸跟着这次输入走：后台联想结果回来之前先清空，免得还挂着上一个词的命中数。
+    Global::sticker_candidate_match_count.store(0, std::memory_order_relaxed);
     // Zero means the branch taken this keystroke has no such segment, not that
     // the segment was instant.
     double queryMs = 0;
@@ -843,12 +851,19 @@ void PrepareCandidateList(uint64_t client_id, uint64_t activation_epoch)
             mixed.symbol_codes = SymbolMixedCodes(current_input);
         if (GetConfiguredDateTimeCandidatesEnabled() && g_inputSession->prefix_end() == current_input.size())
             mixed.date_time_keyword = DateTimeMixedKeyword(current_input);
-        if (mixed.english || mixed.emoji || mixed.kaomoji || !mixed.symbol_codes.empty() ||
-            !mixed.date_time_keyword.empty())
-        {
-            mixed.input = current_input;
-            mixed.scheme = scheme;
-        }
+    }
+    // 表情联想不归混输总开关管：关掉中英文混输时笑脸和快速回复仍然要有。
+    if (!g_english_input_mode && !IsSpecialModeCompositionActive(current_input) && scheme == SchemeType::Quanpin &&
+        !GlobalIme::composition.creating_word.active && GetConfiguredStickersEnabled() &&
+        !Global::candidate_ui.items.empty())
+    {
+        mixed.sticker_term = FanyImeIpc::StickerMatchTerm(CandidateOutputText(Global::candidate_ui.items.front()));
+    }
+    if (mixed.english || mixed.emoji || mixed.kaomoji || !mixed.symbol_codes.empty() ||
+        !mixed.date_time_keyword.empty() || !mixed.sticker_term.empty())
+    {
+        mixed.input = current_input;
+        mixed.scheme = scheme;
     }
     UpdateMixedInput(std::move(mixed), client_id, activation_epoch);
     const double mixedMs = segment.Split();

@@ -1,6 +1,7 @@
 #include "window/candidate_skin_scene.h"
 
 #include "window/candidate_skin_layers.h"
+#include "window/candidate_sticker_smiley.h"
 #include "window/candidate_skin_overlay.h"
 
 #include "msimeui/Window.h"
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include <wrl/client.h>
 
 namespace
 {
@@ -338,6 +340,17 @@ void CandidateEnglishLine::SetContent(std::wstring word, std::wstring pos, std::
     InvalidateVisual();
 }
 
+void CandidateEnglishLine::SetStickerIconVisible(bool visible)
+{
+    if (stickerIconVisible_ == visible)
+        return;
+    stickerIconVisible_ = visible;
+    if (!visible)
+        stickerIconBounds_ = {};
+    InvalidateArrange();
+    InvalidateVisual();
+}
+
 void CandidateEnglishLine::SetLineVisible(bool visible)
 {
     const bool changed = visible_ != visible;
@@ -354,13 +367,14 @@ void CandidateEnglishLine::SetLineVisible(bool visible)
 
 msimeui::SizeF CandidateEnglishLine::Measure(const msimeui::SizeF &)
 {
-    // 宽度返回 0：这一行不能把候选条撑宽，实际宽度由父级拉伸给出。高度跟字号走。
+    // 宽度返回 0：这一行不能把候选条撑宽，实际宽度由父级拉伸给出。高度跟字号走，笑脸不参与测量。
     if (!visible_)
     {
         lineHeight_ = 0.0f;
         word_->SetHeight(0.0f);
         pos_->SetHeight(0.0f);
         hint_->SetHeight(0.0f);
+        stickerIconBounds_ = {};
         return {0.0f, 0.0f};
     }
     lineHeight_ = std::ceil((std::max)(appearance_.fontSize, appearance_.hintFontSize) * 1.45f);
@@ -374,8 +388,13 @@ void CandidateEnglishLine::Arrange(const msimeui::RectF &finalRect)
 {
     bounds_ = finalRect;
     if (!visible_ || lineHeight_ <= 0.0f)
+    {
+        stickerIconBounds_ = {};
         return;
-    const float available = (std::max)(bounds_.width - appearance_.padLeft - appearance_.padRight, 1.0f);
+    }
+    const float reserve =
+        candidate_sticker_smiley::EnglishLineReserve(appearance_.stickerIconSize, stickerIconVisible_);
+    const float available = (std::max)(bounds_.width - appearance_.padLeft - appearance_.padRight - reserve, 1.0f);
     const float gap = appearance_.fontSize * 0.4f;
     const msimeui::SizeF posDesired = pos_->MeasureInLayout({100000.0f, lineHeight_});
     const msimeui::SizeF hintDesired = hint_->MeasureInLayout({100000.0f, lineHeight_});
@@ -385,9 +404,20 @@ void CandidateEnglishLine::Arrange(const msimeui::RectF &finalRect)
     wordWidth = (std::max)(wordWidth, 1.0f);
     word_->MeasureInLayout({wordWidth, lineHeight_});
     const float y = bounds_.y;
+    const float hintRight = bounds_.x + bounds_.width - appearance_.padRight - reserve;
     word_->ArrangeInLayout({bounds_.x + appearance_.padLeft, y, wordWidth, lineHeight_});
     pos_->ArrangeInLayout({bounds_.x + appearance_.padLeft + wordWidth + gap, y, posWidth, lineHeight_});
-    hint_->ArrangeInLayout({bounds_.x + bounds_.width - appearance_.padRight - hintWidth, y, hintWidth, lineHeight_});
+    hint_->ArrangeInLayout({hintRight - hintWidth, y, hintWidth, lineHeight_});
+    if (stickerIconVisible_)
+    {
+        const float size = (std::min)(appearance_.stickerIconSize, lineHeight_);
+        stickerIconBounds_ = {bounds_.x + bounds_.width - appearance_.padRight - size, y + (lineHeight_ - size) * 0.5f,
+                              size, size};
+    }
+    else
+    {
+        stickerIconBounds_ = {};
+    }
 }
 
 void CandidateEnglishLine::Render(msimeui::DeviceResources &deviceResources)
@@ -397,6 +427,155 @@ void CandidateEnglishLine::Render(msimeui::DeviceResources &deviceResources)
     word_->Render(deviceResources);
     pos_->Render(deviceResources);
     hint_->Render(deviceResources);
+}
+
+// ---------------------------------------------------------------------------------
+// CandidateStickerSmiley
+// ---------------------------------------------------------------------------------
+void CandidateStickerSmiley::SetAppearance(const Appearance &appearance)
+{
+    appearance_ = appearance;
+    InvalidateVisual();
+}
+
+void CandidateStickerSmiley::SetVisible(bool visible)
+{
+    if (visible_ == visible)
+        return;
+    visible_ = visible;
+    if (!visible_)
+    {
+        box_ = {};
+        hovered_ = false;
+        pressed_ = false;
+    }
+    InvalidateArrange();
+    InvalidateVisual();
+}
+
+void CandidateStickerSmiley::SetOnClick(std::function<void()> handler)
+{
+    onClick_ = std::move(handler);
+}
+
+void CandidateStickerSmiley::SetPlacement(std::function<msimeui::RectF()> placement)
+{
+    placement_ = std::move(placement);
+    InvalidateArrange();
+}
+
+msimeui::SizeF CandidateStickerSmiley::Measure(const msimeui::SizeF &)
+{
+    // 测量为 0：它叠在卡片里，不参与卡片尺寸，也不会多出一行。
+    return {0.0f, 0.0f};
+}
+
+void CandidateStickerSmiley::Arrange(const msimeui::RectF &finalRect)
+{
+    bounds_ = finalRect;
+    box_ = visible_ && placement_ ? placement_() : msimeui::RectF{};
+    if (!visible_)
+        box_ = {};
+}
+
+void CandidateStickerSmiley::Render(msimeui::DeviceResources &deviceResources)
+{
+    if (!visible_)
+        return;
+    const msimeui::RectF box = Box();
+    if (box.width <= 1.0f || box.height <= 1.0f)
+        return;
+    ID2D1RenderTarget *target = deviceResources.GetRenderTarget();
+    ID2D1SolidColorBrush *brush = deviceResources.GetSolidColorBrush(appearance_.color);
+    if (!target || !brush)
+        return;
+    const float size = (std::min)(box.width, box.height);
+    const float cx = box.x + box.width * 0.5f;
+    const float cy = box.y + box.height * 0.5f;
+    const float radius = size * 0.5f - appearance_.strokeWidth * 0.5f;
+    // 圆脸 + 两点眼 + 一条下弧嘴：不依赖字体，任何皮肤下都画得出来。
+    target->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), brush, appearance_.strokeWidth);
+    const float eyeRadius = (std::max)(0.6f, size * 0.085f);
+    const float eyeOffsetX = size * 0.22f;
+    const float eyeOffsetY = size * 0.14f;
+    target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx - eyeOffsetX, cy - eyeOffsetY), eyeRadius, eyeRadius), brush);
+    target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + eyeOffsetX, cy - eyeOffsetY), eyeRadius, eyeRadius), brush);
+    Microsoft::WRL::ComPtr<ID2D1Factory> factory;
+    target->GetFactory(factory.GetAddressOf());
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> mouth;
+    if (factory && SUCCEEDED(factory->CreatePathGeometry(mouth.GetAddressOf())))
+    {
+        Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
+        if (SUCCEEDED(mouth->Open(sink.GetAddressOf())))
+        {
+            const float halfWidth = size * 0.32f;
+            const float top = cy + size * 0.08f;
+            sink->BeginFigure(D2D1::Point2F(cx - halfWidth, top), D2D1_FIGURE_BEGIN_HOLLOW);
+            sink->AddArc(D2D1::ArcSegment(D2D1::Point2F(cx + halfWidth, top), D2D1::SizeF(halfWidth, size * 0.34f),
+                                          0.0f, D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
+            sink->EndFigure(D2D1_FIGURE_END_OPEN);
+            sink->Close();
+            target->DrawGeometry(mouth.Get(), brush, appearance_.strokeWidth);
+        }
+    }
+}
+
+bool CandidateStickerSmiley::HitTest(const msimeui::PointF &point) const
+{
+    const msimeui::RectF box = Box();
+    return visible_ && point.x >= box.x && point.x < box.x + box.width && point.y >= box.y &&
+           point.y < box.y + box.height;
+}
+
+bool CandidateStickerSmiley::OnMouseDown(const POINT &point, WPARAM)
+{
+    if (!window_ || !HitTest(window_->ClientPixelsToDips(point)))
+        return false;
+    pressed_ = true;
+    InvalidateVisual();
+    return true;
+}
+
+bool CandidateStickerSmiley::OnMouseUp(const POINT &point, WPARAM)
+{
+    if (!window_ || !pressed_)
+        return false;
+    pressed_ = false;
+    InvalidateVisual();
+    if (HitTest(window_->ClientPixelsToDips(point)) && onClick_)
+    {
+        // 处理函数可能拆掉候选窗，先留一份。
+        const auto handler = onClick_;
+        handler();
+    }
+    return true;
+}
+
+bool CandidateStickerSmiley::OnMouseMove(const POINT &point, WPARAM)
+{
+    if (!window_)
+        return false;
+    const bool hovered = HitTest(window_->ClientPixelsToDips(point));
+    if (hovered_ != hovered)
+    {
+        hovered_ = hovered;
+        InvalidateVisual();
+    }
+    return hovered;
+}
+
+void CandidateStickerSmiley::OnMouseLeave()
+{
+    if (hovered_)
+    {
+        hovered_ = false;
+        InvalidateVisual();
+    }
+}
+
+HCURSOR CandidateStickerSmiley::GetCursor() const
+{
+    return LoadCursor(nullptr, hovered_ ? IDC_HAND : IDC_ARROW);
 }
 
 // ---------------------------------------------------------------------------------
@@ -532,6 +711,40 @@ CandidateSkinScene::CandidateSkinScene(Callbacks callbacks) : callbacks_(std::mo
 {
 }
 
+msimeui::RectF CandidateSkinScene::StickerSmileyBox() const
+{
+    if (!card_ || !body_)
+        return {};
+    // 英文行在且确实有词义：贴在那行右端，英文行的 Arrange 已经给它留好一列。
+    if (englishLine_ && englishLine_->IsStickerIconVisible())
+    {
+        // 英文行已经按场景坐标摆好，它的图标矩形可以直接用。
+        const msimeui::RectF icon = englishLine_->GetStickerIconBounds();
+        return icon.width > 0.0f ? icon : msimeui::RectF{};
+    }
+    // 没有英文行：放在候选行最右边；文字占满行时宁可不画。GetItemBounds 已经是场景坐标。
+    if (!list_ || list_->GetItem(0) == nullptr)
+        return {};
+    const msimeui::RectF listBounds = list_->GetBounds();
+    const msimeui::RectF first = list_->GetItemBounds(0);
+    const float rowTop = first.y - listBounds.y;
+    float contentRight = listBounds.x;
+    for (size_t index = 0; list_->GetItem(index) != nullptr; ++index)
+    {
+        const msimeui::RectF item = list_->GetItemBounds(index);
+        if (std::abs((item.y - listBounds.y) - rowTop) > 0.5f)
+            continue;
+        contentRight = (std::max)(contentRight, listBounds.x + list_->GetItemContentRight(index));
+    }
+    const CandidateEnglishLine::Appearance &lineAppearance = englishLine_->GetAppearance();
+    const auto placement =
+        candidate_sticker_smiley::OnCandidateRow(listBounds.x, first.y, listBounds.width, first.height, contentRight,
+                                                 lineAppearance.padRight, lineAppearance.stickerIconSize);
+    if (!placement.visible)
+        return {};
+    return {placement.x, placement.y, placement.size, placement.size};
+}
+
 void CandidateSkinScene::Build(bool horizontal, bool pageArrows, bool expandPanel)
 {
     built_ = true;
@@ -622,6 +835,13 @@ void CandidateSkinScene::Build(bool horizontal, bool pageArrows, bool expandPane
     }
     // 英文行固定在候选条最下面一行（横排竖排都是）。
     body_->AddChild(englishLine_);
+    stickerSmiley_ = std::make_shared<CandidateStickerSmiley>();
+    stickerSmiley_->SetOnClick([this]() {
+        if (callbacks_.stickerSmiley)
+            callbacks_.stickerSmiley();
+    });
+    stickerSmiley_->SetPlacement([this]() { return StickerSmileyBox(); });
+    stickerSmiley_->SetVisible(false);
     msimeui::Brush brush;
     brush.fill = D2D1::ColorF(0x202020);
     brush.stroke = D2D1::ColorF(0x9B9B9B, 0x2E / 255.0f);
@@ -631,6 +851,8 @@ void CandidateSkinScene::Build(bool horizontal, bool pageArrows, bool expandPane
     card_ = std::make_shared<msimeui::Card>(brush, 5.0f);
     card_->SetHorizontalAlignment(msimeui::HorizontalAlignment::Leading);
     card_->AddChild(body_);
+    // 测量为 0，叠在卡片内容上，不改变卡片高度；位置在 Arrange 时按英文行 / 候选行现算。
+    card_->AddChild(stickerSmiley_);
     root_->SetHorizontalContentAlignment(msimeui::HorizontalAlignment::Leading);
     overlayGrid_ = std::make_shared<msimeui::Grid>();
     overlayGrid_->AddRow(msimeui::GridLength{msimeui::GridUnitType::Auto, 1.0f});
@@ -851,7 +1073,17 @@ CandidateSkinScene::Result CandidateSkinScene::Apply(const Settings &settings)
         lineAppearance.hintColor = WithAlpha(tokens.number, 0.66f);
         lineAppearance.padLeft = appearance.contentPadLeft + appearance.textPadLeft;
         lineAppearance.padRight = appearance.contentPadLeft + appearance.textPadLeft;
+        lineAppearance.stickerIconSize = candidate_sticker_smiley::IconSize(lineAppearance.hintFontSize);
+        lineAppearance.stickerGap = candidate_sticker_smiley::kGapDip;
         englishLine_->SetAppearance(lineAppearance);
+        if (stickerSmiley_)
+        {
+            CandidateStickerSmiley::Appearance smileyAppearance;
+            // 皮肤的次要文字色，和旧版「表情 N」角标同一档透明度。
+            smileyAppearance.color = WithAlpha(tokens.number, 0.8f);
+            smileyAppearance.strokeWidth = (std::max)(1.0f, lineAppearance.hintFontSize * 0.1f);
+            stickerSmiley_->SetAppearance(smileyAppearance);
+        }
     }
     list_->SetAppearance(appearance);
     list_->SetOrientation(horizontalLayout ? msimeui::CandidateList::Orientation::Horizontal

@@ -21,6 +21,8 @@ KEYSTROKE_FUNCTION SegmentEditFunction(UINT code, UINT modifiers);
 bool IsEnglishInputModeToggle(UINT code, UINT modifiers);
 // 表情面板的快捷键（[keybindings] sticker_panel），只在有候选窗时吃键。
 bool IsStickerPanelToggle(UINT code, UINT modifiers);
+// 快速回复（[keybindings] sticker_quick_send），同样只在有候选窗时吃键。
+bool IsStickerQuickSend(UINT code, UINT modifiers);
 // Ctrl+Enter / Ctrl+1..9 on a candidate: the chords plus the gloss switch they hang off.
 // 候选词英文上屏（[keybindings] commit_english / english_senses）：上屏英文行、展开全部词义。
 bool IsEnglishCommitShortcut(UINT code, UINT modifiers);

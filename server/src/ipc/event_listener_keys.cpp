@@ -859,6 +859,14 @@ void HandleImeKey(uint64_t client_id, uint64_t activation_epoch, uint64_t reques
             SendCurrentDataToClient(client_id, activation_epoch, request_id);
             return;
         }
+        // 快速回复：有表情命中就上屏第一张，没有就什么都不做；两种情况都不动组合。
+        if (Global::Keycode == static_cast<unsigned>(FanyImeInputStateShortcuts::Action::StickerQuickSend))
+        {
+            SendFirstStickerForCurrentCandidate();
+            Global::MsgTypeToTsf = Global::DataFromServerMsgType::NavigationIgnored;
+            SendCurrentDataToClient(client_id, activation_epoch, request_id);
+            return;
+        }
         SetEnglishInputMode(!g_english_input_mode);
         ClearState();
         return;

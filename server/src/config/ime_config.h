@@ -193,7 +193,7 @@ bool SetConfiguredEnglishLineEnabled(bool enabled);
 // 空串表示关闭；解析由调用方用 FanyImeKeyChord::Parse 完成。
 const std::string &GetConfiguredCommitEnglishBinding();
 const std::string &GetConfiguredEnglishSensesBinding();
-// [stickers] 段：总开关、上屏后恢复剪贴板；以及 [keybindings] sticker_panel。
+// [stickers] 段：总开关、上屏后恢复剪贴板；以及 [keybindings] sticker_panel / sticker_quick_send。
 bool GetConfiguredStickersEnabled();
 bool SetConfiguredStickersEnabled(bool enabled);
 bool GetConfiguredStickerRestoreClipboard();
@@ -202,6 +202,9 @@ bool SetConfiguredStickerRestoreClipboard(bool enabled);
 // 写入只接受能被 FanyImeKeyChord::Parse 认出的写法；格式不对时不落盘、返回 false。
 const std::string &GetConfiguredStickerPanelBinding();
 bool SetConfiguredStickerPanelBinding(const std::string &binding);
+// 快速回复表情快捷键（"Ctrl+Shift+KeyQ"），空串表示关闭；规则同上。
+const std::string &GetConfiguredStickerQuickSendBinding();
+bool SetConfiguredStickerQuickSendBinding(const std::string &binding);
 int GetConfiguredEnglishMixedInputMinChars();
 bool SetConfiguredEnglishMixedInputMinChars(int min_chars);
 int GetConfiguredEnglishMixedInputFirstPageCount();

@@ -1113,6 +1113,18 @@ VisualPtr BuildStickersPage(PageContext &context)
                                  BindToggle(context, "stickers.restore_clipboard"))));
     page.AddSection(switches);
 
+    // ---- 快捷键 ----
+    {
+        auto shortcutBody = std::make_shared<Column>(0.0f);
+        shortcutBody->Add(MakeTitle(L"快捷键"));
+        const std::vector<ShortcutEditorRow> rows = {
+            {"stickerPanelHotkey", L"打开表情面板", L"Ctrl + Shift + B"},
+            {"stickerQuickSendHotkey", L"快速发送第一张", L"Ctrl + Shift + Q"}};
+        shortcutBody->Add(BuildInputStateShortcutEditorList(context, rows));
+        shortcutBody->Add(MakeDescription(L"快速发送只在候选窗出现笑脸时生效"));
+        page.AddSection(shortcutBody);
+    }
+
     // ---- 表情包 ----
     auto packBody = std::make_shared<Column>(0.0f);
     auto packHeader = std::make_shared<Row>(10.0f);

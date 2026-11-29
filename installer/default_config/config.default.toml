@@ -319,6 +319,8 @@ toggle_full_width = "Ctrl+Shift+Space"
 toggle_punctuation = "Ctrl+Period"
 # 表情面板；空字符串表示未绑定；格式与 toggle_english_candidates 相同
 sticker_panel = "Ctrl+Shift+KeyB"
+# 快速回复：候选窗里有表情命中时，Ctrl+Shift+Q 直接把第一张上屏；空字符串表示关闭
+sticker_quick_send = "Ctrl+Shift+KeyQ"
 toggle_character_set_ctrl_shift_f = true
 # Shift + Enter 提交转换后的全拼；关闭后 Shift + Enter 按 Enter 处理（提交原始输入）
 commit_pinyin_shift_enter = true
@@ -371,7 +373,7 @@ v_mode = true # V 模式：V 后接数字转中文（V123 → 一百二十三，
 # 表情包
 #
 [stickers]
-# 表情包总开关：关闭后不显示面板
+# 表情包总开关：关闭后不显示面板，也不在候选窗提示命中
 enabled = true
 # 上屏后恢复原来的剪贴板内容（默认开）
 restore_clipboard = true

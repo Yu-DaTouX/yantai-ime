@@ -169,6 +169,20 @@ bool IsStickerPanelToggle(UINT code, UINT modifiers)
            FanyImeInputStateShortcuts::Action::StickerPanel;
 }
 
+// [keybindings] sticker_quick_send（默认 Ctrl+Shift+Q）：和面板键一样只认协商过 InputStateShortcuts
+// 的 Server，由 Server 判断有没有命中；离线时不认领，免得吃掉宿主程序的按键。
+bool IsStickerQuickSend(UINT code, UINT modifiers)
+{
+    if ((modifiers & FanyImeKeyChord::Control) == 0)
+        return false;
+    if (!SupportsInputStateShortcuts())
+        return false;
+    if (IsWindowsKeyDownForCurrentMessage())
+        modifiers |= FanyImeKeyChord::Win;
+    return FanyUtils::ReadConfiguredSwitchLanguageHotkeys().input_state.Match(code, modifiers) ==
+           FanyImeInputStateShortcuts::Action::StickerQuickSend;
+}
+
 // Full-width and punctuation toggles are projected by the preserved-key FIFO, so they
 // may join it while text is pending; otherwise the deferred classifier would hand the
 // chord to the application.
@@ -422,6 +436,18 @@ BOOL CMetasequoiaIME::_IsKeyEaten(         //
             {
                 pKeyState->Category = CATEGORY_CANDIDATE;
                 pKeyState->Function = FUNCTION_TOGGLE_STICKER_PANEL;
+            }
+            return TRUE;
+        }
+        // 快速回复键同样只在候选窗显示时吃；有没有命中由 Server 判断，没命中时 Server 回 NavigationIgnored。
+        if (IsStickerQuickSend(*pCodeOut, shortcutModifiers) &&
+            key_route_policy::ShouldClaimStickerPanelToggle(true, _candidateMode != CANDIDATE_NONE,
+                                                            SupportsInputStateShortcuts(), false))
+        {
+            if (pKeyState)
+            {
+                pKeyState->Category = CATEGORY_CANDIDATE;
+                pKeyState->Function = FUNCTION_STICKER_QUICK_SEND;
             }
             return TRUE;
         }
@@ -1201,7 +1227,8 @@ CMetasequoiaIME::KeyDownDispatchResult CMetasequoiaIME::_DispatchKeyDown(
         // Without the capability the toggle goes out as the legacy KeyEvent. A custom
         // chord queued before a reconnect to such a Server has no legacy form.
         const bool sendsInputStateAction = KeystrokeState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES ||
-                                           KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL;
+                                           KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL ||
+                                           KeystrokeState.Function == FUNCTION_STICKER_QUICK_SEND;
         const bool sendInputStateAction = sendsInputStateAction && SupportsInputStateShortcuts();
         if (KeystrokeState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES && !sendInputStateAction &&
             !IsLegacyEnglishInputModeToggle(code, capturedModifiers))
@@ -1209,14 +1236,18 @@ CMetasequoiaIME::KeyDownDispatchResult CMetasequoiaIME::_DispatchKeyDown(
             _ResetSessionAfterFailure(DeferredKeyFailureKind::Resync);
             return KeyDownDispatchResult::Complete;
         }
-        // 表情面板的快捷键没有旧形态：协商不上就不发（也不重放），这颗键已经吃掉了。
-        if (KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL && !sendInputStateAction)
+        // 表情面板和快速回复的快捷键没有旧形态：协商不上就不发（也不重放），这颗键已经吃掉了。
+        if ((KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL ||
+             KeystrokeState.Function == FUNCTION_STICKER_QUICK_SEND) &&
+            !sendInputStateAction)
         {
             return KeyDownDispatchResult::Complete;
         }
         const unsigned inputStateAction =
             KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL
                 ? static_cast<unsigned>(FanyImeInputStateShortcuts::Action::StickerPanel)
+            : KeystrokeState.Function == FUNCTION_STICKER_QUICK_SEND
+                ? static_cast<unsigned>(FanyImeInputStateShortcuts::Action::StickerQuickSend)
                 : static_cast<unsigned>(FanyImeInputStateShortcuts::Action::EnglishCandidates);
         Global::Keycode = code;
         Global::wch = wch;
@@ -1259,8 +1290,10 @@ CMetasequoiaIME::KeyDownDispatchResult CMetasequoiaIME::_DispatchKeyDown(
             SendKeyEventToUIProcess(&requestId, sendInputStateAction ? inputStateAction : 0);
         if (KeystrokeState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES)
             KeystrokeState.Function = FUNCTION_CANCEL;
-        // 表情面板要候选窗留着：Server 回 NavigationIgnored，和面板里的键一样按 Server 候选键收尾，不取消组合。
-        if (KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL)
+        // 表情面板和快速回复要候选窗留着：Server 回 NavigationIgnored，和面板里的键一样按 Server 候选键
+        // 收尾，不取消组合。
+        if (KeystrokeState.Function == FUNCTION_TOGGLE_STICKER_PANEL ||
+            KeystrokeState.Function == FUNCTION_STICKER_QUICK_SEND)
             KeystrokeState.Function = FUNCTION_SERVER_CANDIDATE_KEY;
         if (KeystrokeState.Function == FUNCTION_TOGGLE_CHARACTER_SET)
         {

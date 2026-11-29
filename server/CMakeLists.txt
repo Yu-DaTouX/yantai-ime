@@ -352,6 +352,7 @@ set(SRC_FILES
     "./src/window/candidate_skin_palette.h"
     "./src/window/candidate_skin_scene.cpp"
     "./src/window/candidate_skin_scene.h"
+    "./src/window/candidate_sticker_smiley.h"
     "./src/window/candidate_skin_tokens.cpp"
     "./src/window/candidate_skin_tokens.h"
     "./src/window/tray_menu_presenter.cpp"

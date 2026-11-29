@@ -421,6 +421,15 @@ bool CMetasequoiaIME::_ClassifyDeferredKeyDown(_In_ ITfContext *pContext, WPARAM
         keyState->Function = FUNCTION_TOGGLE_STICKER_PANEL;
         return true;
     }
+    // 快速回复键同样只在候选窗显示时吃；有没有命中由 Server 判断。
+    if (projectedImeOpen && !_serverUnavailableFallbackActive && !_IsKeyboardDisabled() &&
+        IsStickerQuickSend(*classifiedCode, capturedModifiers) &&
+        (_deferredKeyProjectionValid ? _deferredProjectedCandidateActive : _candidateMode == CANDIDATE_ORIGINAL))
+    {
+        keyState->Category = CATEGORY_CANDIDATE;
+        keyState->Function = FUNCTION_STICKER_QUICK_SEND;
+        return true;
+    }
 
     // 同上：英文行上屏/展开全部词义也要在这条 Ctrl/Alt 拦截之前分类，否则这颗键会被交还给应用。
     const bool projectedCandidateActive =
@@ -682,7 +691,7 @@ bool CMetasequoiaIME::_QueueDeferredKeyDown(_In_ ITfContext *pContext, WPARAM wP
     // Repeats are owned but do not enqueue another global configuration toggle.
     if ((keyState.Function == FUNCTION_TOGGLE_CHARACTER_SET ||
          keyState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES ||
-         keyState.Function == FUNCTION_TOGGLE_STICKER_PANEL) &&
+         keyState.Function == FUNCTION_TOGGLE_STICKER_PANEL || keyState.Function == FUNCTION_STICKER_QUICK_SEND) &&
         (lParam & 0x40000000) != 0)
         return true;
     if (pContext == nullptr || !_DeferredKeyQueueHasCapacity())
@@ -1057,9 +1066,10 @@ void CMetasequoiaIME::_DrainOneDeferredKeyDown()
         // it only clears the local composition.
         if (offlineState.Function == FUNCTION_TOGGLE_ENGLISH_CANDIDATES)
             offlineState.Function = FUNCTION_CANCEL;
-        // 离线没有面板可开，也不该因此丢掉正在输入的拼音：和字符集开关一样什么都不做。
+        // 离线没有面板可开，也没有 Server 查表情，不该因此丢掉正在输入的拼音：和字符集开关一样什么都不做。
         if (offlineState.Function == FUNCTION_TOGGLE_CHARACTER_SET ||
-            offlineState.Function == FUNCTION_TOGGLE_STICKER_PANEL)
+            offlineState.Function == FUNCTION_TOGGLE_STICKER_PANEL ||
+            offlineState.Function == FUNCTION_STICKER_QUICK_SEND)
         {
             _CompleteDeferredKeyReplay(replayToken);
             return;

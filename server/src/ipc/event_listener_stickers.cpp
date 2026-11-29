@@ -227,6 +227,33 @@ void CommitStickerPanelItem(int index)
                                  GetConfiguredStickerRestoreClipboard());
 }
 
+// 快速回复：和面板里按 1 一样，取相关度第一张记一次使用、清空组合，再让 TSF 发 Ctrl+V。
+// 这里按当前首选候选重新查一次，命中数和候选可能刚被别的按键换掉，不能拿旧面板的列表。
+void SendFirstStickerForCurrentCandidate()
+{
+    if (!GetConfiguredStickersEnabled() || !stickers::StickerLibrary::Shared().IsOpen())
+        return;
+    // 候选窗上的笑脸亮着才发：没有命中时这颗键什么都不做，也不清组合。
+    if (Global::sticker_candidate_match_count.load(std::memory_order_relaxed) <= 0 ||
+        Global::candidate_ui.items.empty())
+        return;
+    const std::string term = FanyImeIpc::StickerMatchTerm(CandidateOutputText(Global::candidate_ui.items.front()));
+    const auto matched = stickers::StickerLibrary::Shared().Query(term, 3);
+    if (matched.empty())
+        return;
+    const stickers::Sticker sticker = matched.front().sticker;
+    std::vector<int64_t> shown;
+    shown.reserve(matched.size());
+    for (const auto &entry : matched)
+        shown.push_back(entry.sticker.id);
+    (void)stickers::StickerLibrary::Shared().RecordPick(term, sticker.id, shown);
+    CloseStickerPanel();
+    ClearState();
+    // 必须在 Server 的窗口线程（任务线程就是）上调用：剪贴板绑定调用线程。
+    (void)stickers::PasteSticker(metasequoia::path_from_utf8(sticker.path.c_str()),
+                                 GetConfiguredStickerRestoreClipboard());
+}
+
 void CloseStickerPanel()
 {
     if (!g_panel.active)

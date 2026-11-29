@@ -88,6 +88,8 @@ class CandidatePresenter
     POINT hoverBaseline_{};
     // 已为哪一页报过「指针停在候选上」，同一页只报一次。
     std::uint64_t hoverNotedGeneration_ = 0;
+    // 笑脸位置依赖候选行内容：同一页只在换了内容（generation 变了）时重算布局。
+    std::uint64_t stickerSmileyGeneration_ = 0;
     // 卡片最小宽度：默认 160，外部皮肤的 min_width_dip 与装饰图宽度可以把它撑大，
     // 装饰图因此始终落在卡片宽度之内。
     float cardMinWidthDip_ = 160.0f;

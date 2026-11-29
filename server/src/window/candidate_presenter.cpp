@@ -130,6 +130,8 @@ struct CandidatePresenter::Impl
     std::shared_ptr<msimeui::TextBlock> header;
     // 候选条下面那行英文。
     std::shared_ptr<CandidateEnglishLine> englishLine;
+    // 候选卡片里的笑脸：有表情命中时显示，点了打开表情面板。
+    std::shared_ptr<CandidateStickerSmiley> stickerSmiley;
     std::shared_ptr<msimeui::CandidateList> list;
     // 皮肤关掉翻页箭头时为空。
     std::shared_ptr<msimeui::PagerArrows> pager;
@@ -199,6 +201,10 @@ bool CandidatePresenter::Bind(HWND hwnd)
         }
     };
     callbacks.gridItemActivated = [this](size_t index) { CommitExpandedItem(index); };
+    callbacks.stickerSmiley = [this]() {
+        // 与 Ctrl+Shift+B 同一个入口。窗口过程不直接碰 candidate_ui，排到任务线程再打开面板。
+        FanyNamedPipe::EnqueueToggleStickerPanelTask();
+    };
     impl_->scene = CandidateSkinScene(std::move(callbacks));
     impl_->window = std::make_unique<msimeui::Window>(L"metasequoiaime_windows", L"cand", 1, 1);
     impl_->window->AdoptExistingHwnd(hwnd);
@@ -222,6 +228,8 @@ void CandidatePresenter::RebuildScene()
     impl_->preedit = impl_->scene.Preedit();
     impl_->header = impl_->scene.Header();
     impl_->englishLine = impl_->scene.EnglishLine();
+    impl_->stickerSmiley = impl_->scene.StickerSmiley();
+    stickerSmileyGeneration_ = 0;
     impl_->list = impl_->scene.List();
     impl_->pager = impl_->scene.Pager();
     impl_->expandToggle = impl_->scene.ExpandToggle();
@@ -351,6 +359,21 @@ std::uint64_t CandidatePresenter::FillItemsFromUi()
     {
         impl_->englishLine->SetLineVisible(page->english_line_visible);
         impl_->englishLine->SetContent(page->english_line_word, page->english_line_pos, page->english_line_hint);
+        // 笑脸在英文行右端时由英文行让出一列；英文候选关掉或高亮词没有释义（行是空的）时，
+        // 由场景把它放到候选行右端。
+        impl_->englishLine->SetStickerIconVisible(page->sticker_count > 0 && page->english_line_visible &&
+                                                  !page->english_line_word.empty());
+    }
+    if (impl_->stickerSmiley)
+    {
+        impl_->stickerSmiley->SetVisible(page->sticker_count > 0);
+        // 位置依赖候选行内容（没有英文行时），候选换了但可见状态没变也要重算一次；
+        // 同一页的重复 Present（悬停、动画帧）不重复排版。
+        if (page->generation != stickerSmileyGeneration_)
+        {
+            stickerSmileyGeneration_ = page->generation;
+            impl_->stickerSmiley->InvalidateArrange();
+        }
     }
     if (impl_->header)
     {
