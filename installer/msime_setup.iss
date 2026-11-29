@@ -775,6 +775,13 @@ begin
   Result := CompareText(FileName, 'models') = 0;
 end;
 
+function IsUserStickerDirectory(const FileName: String): Boolean;
+begin
+  { 表情库 stickers\stickers.db（导入的包、标签、收藏、使用学习）是用户数据，覆盖安装不得清掉，
+    否则 Server 会立刻重建一个空库，用户看到的是表情全没了。}
+  Result := CompareText(FileName, 'stickers') = 0;
+end;
+
 function IsPreservedAppDataItem(const FileName: String): Boolean;
 begin
   { 标记文件也要留下。它虽然会在 ssPostInstall 重写一遍，但安装若在中途失败，
@@ -786,6 +793,7 @@ begin
     IsUserTranslationFile(FileName) or
     IsUserSkinDirectory(FileName) or
     IsCollocationModelDirectory(FileName) or
+    IsUserStickerDirectory(FileName) or
     (CompareText(FileName, DataDirMarkerName) = 0);
 end;
 
@@ -1469,6 +1477,19 @@ begin
       Exec(
         ExpandConstant('{sys}\robocopy.exe'),
         '"' + AddBackslash(OldDir) + 'models" "' + AddBackslash(NewDir) + 'models" ' +
+        '/E /MOVE /R:2 /W:1 /NJH /NJS /NP /NFL /NDL',
+        '',
+        SW_HIDE,
+        ewWaitUntilTerminated,
+        ResultCode
+      ) and (ResultCode < 8) and Moved;
+
+  { 表情库同样搬走。}
+  if DirExists(AddBackslash(OldDir) + 'stickers') then
+    Moved :=
+      Exec(
+        ExpandConstant('{sys}\robocopy.exe'),
+        '"' + AddBackslash(OldDir) + 'stickers" "' + AddBackslash(NewDir) + 'stickers" ' +
         '/E /MOVE /R:2 /W:1 /NJH /NJS /NP /NFL /NDL',
         '',
         SW_HIDE,

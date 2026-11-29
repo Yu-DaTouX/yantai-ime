@@ -22,7 +22,12 @@ $required = @(
 )
 
 # 目录类用户数据由 MigrateUserDataDir 单独 robocopy，迁移清单按文件解析取不到它们。
-$preservedDirectories = @('skins', 'models')
+$preservedDirectories = @('skins', 'models', 'stickers')
+foreach ($dir in $preservedDirectories) {
+    if (-not $iss.Contains("'$dir"" ""' + AddBackslash(NewDir) + '$dir")) {
+        throw "换数据目录会丢失用户数据：$dir 目录没有被 MigrateUserDataDir 搬走"
+    }
+}
 
 function Get-PascalBody([string]$Text, [string]$Signature) {
     $start = [regex]::Match($Text, [regex]::Escape($Signature) + '\s*\(')
@@ -74,6 +79,10 @@ $migrated = Get-MigratedFiles $iss
 
 if ($preserved.Count -lt $required.Count) {
     throw "Preservation list collapsed to $($preserved.Count) items; the parser is broken, not the installer"
+}
+
+foreach ($dir in $preservedDirectories) {
+    if (-not $preserved.Contains($dir)) { throw "覆盖安装会删除用户数据：$dir 不在 IsPreservedAppDataItem 名单里" }
 }
 
 foreach ($name in $required) {
