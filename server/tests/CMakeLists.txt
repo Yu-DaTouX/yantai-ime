@@ -114,6 +114,11 @@ set(TEST_SOURCE_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_terminal_deactivation_policy.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_user_dictionary_journal.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_config_template_merge.cpp"
+    # 表情库：导入（裁边、去重）、标签拼音、emoji 桥、打分、学习与 data_version 重载。
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/test_sticker_config.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/test_sticker_library.cpp"
+    "${CMAKE_SOURCE_DIR}/src/stickers/sticker_image.cpp"
+    "${CMAKE_SOURCE_DIR}/src/stickers/sticker_library.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_config_non_ascii_path.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_collocation_model.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_neural_model.cpp"
@@ -158,6 +163,7 @@ set(TEST_SOURCE_FILES
     "${CMAKE_SOURCE_DIR}/src/config/ime_config_input.cpp"
     "${CMAKE_SOURCE_DIR}/src/config/ime_config_keys.cpp"
     "${CMAKE_SOURCE_DIR}/src/config/ime_config_services.cpp"
+    "${CMAKE_SOURCE_DIR}/src/config/ime_config_stickers.cpp"
     "${CMAKE_SOURCE_DIR}/src/config/ime_config_template.cpp"
     "${CMAKE_SOURCE_DIR}/src/config/ime_config_theme.cpp"
     "${CMAKE_SOURCE_DIR}/src/config/ime_config_toml.cpp"
@@ -239,6 +245,8 @@ target_link_libraries(${TEST_EXECUTABLE_NAME}
     ws2_32
     # zip_archive.cpp 用 zlib 的 CRC 与 deflate 解压。
     ZLIB::ZLIB
+    # sticker_image.cpp 用 WIC 解码与另存，用 BCrypt 算 sha256。
+    windowscodecs
 )
 
 add_test(NAME ${TEST_EXECUTABLE_NAME} COMMAND ${TEST_EXECUTABLE_NAME})

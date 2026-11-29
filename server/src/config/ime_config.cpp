@@ -94,6 +94,11 @@ bool g_english_candidates_enabled = false;
 bool g_english_line_enabled = true;
 std::string g_commit_english_binding = "Ctrl+Enter";
 std::string g_english_senses_binding = "Ctrl+Shift+Enter";
+// [stickers] 段出厂全开；表情面板默认 Ctrl+Shift+B（设计稿第 8 节）。
+bool g_stickers_enabled = true;
+bool g_sticker_candidate_hint = true;
+bool g_sticker_restore_clipboard = true;
+std::string g_sticker_panel_binding = "Ctrl+Shift+KeyB";
 int g_english_mixed_input_min_chars = kEnglishMixedInputMinCharsDefault;
 int g_english_mixed_input_first_page_count = kEnglishMixedInputFirstPageCountDefault;
 // 整句候选来源与去重补位开关：词格、Google 和神经速度档默认开，神经效果档与去重补位默认关。
@@ -398,6 +403,10 @@ bool LoadImeConfig()
         g_floating_toolbar_items.punctuation = tbl["general"]["floating_toolbar_punctuation"].value_or(true);
         g_floating_toolbar_items.character_set = tbl["general"]["floating_toolbar_character_set"].value_or(true);
         g_floating_toolbar_items.settings = tbl["general"]["floating_toolbar_settings"].value_or(true);
+        g_floating_toolbar_items.stickers = tbl["general"]["floating_toolbar_stickers"].value_or(true);
+        g_stickers_enabled = tbl["stickers"]["enabled"].value_or(true);
+        g_sticker_candidate_hint = tbl["stickers"]["candidate_hint"].value_or(true);
+        g_sticker_restore_clipboard = tbl["stickers"]["restore_clipboard"].value_or(true);
         {
             const double scale = tbl["general"]["floating_toolbar_scale"].value_or(1.0);
             g_floating_toolbar_scale =
@@ -573,6 +582,7 @@ bool LoadImeConfig()
                 };
                 g_commit_english_binding = read_binding("commit_english", "Ctrl+Enter");
                 g_english_senses_binding = read_binding("english_senses", "Ctrl+Shift+Enter");
+                g_sticker_panel_binding = read_binding("sticker_panel", "Ctrl+Shift+KeyB");
             }
             for (std::size_t i = 0; i < g_input_state_shortcuts.size(); ++i)
             {

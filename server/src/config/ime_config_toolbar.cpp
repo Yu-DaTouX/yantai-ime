@@ -82,6 +82,8 @@ bool SetConfiguredFloatingToolbarItemEnabled(const std::string &item, bool enabl
         target = &g_floating_toolbar_items.character_set;
     else if (item == "settings")
         target = &g_floating_toolbar_items.settings;
+    else if (item == "stickers")
+        target = &g_floating_toolbar_items.stickers;
     else
         return false;
 

@@ -293,6 +293,57 @@ TEST_CASE(shipped_vim_mode_apps_survive_template_upgrade)
     }
 }
 
+// 表情包配置（[stickers] 段、keybindings.sticker_panel、general.floating_toolbar_stickers）：
+// 出厂模板必须有这几个键，否则升级并入旧配置时用户改过的值会被 MergeConfigIntoTemplate 丢掉。
+TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
+{
+    std::ifstream input(MSIME_DEFAULT_CONFIG_PATH, std::ios::binary);
+    REQUIRE(static_cast<bool>(input));
+    const std::string installed((std::istreambuf_iterator<char>(input)), {});
+    const auto working_path =
+        std::filesystem::path(MSIME_DEFAULT_CONFIG_PATH).parent_path().parent_path().parent_path() /
+        "server/assets/config/config.toml";
+    std::ifstream development(working_path, std::ios::binary);
+    REQUIRE(static_cast<bool>(development));
+    const std::string working((std::istreambuf_iterator<char>(development)), {});
+    for (const std::string &shipped : {installed, working})
+    {
+        const auto parsed = toml::parse(shipped);
+        REQUIRE(parsed["stickers"]["enabled"].value_or(false));
+        REQUIRE(parsed["stickers"]["candidate_hint"].value_or(false));
+        REQUIRE(parsed["stickers"]["restore_clipboard"].value_or(false));
+        REQUIRE_EQ(parsed["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Shift+KeyB"));
+        REQUIRE(parsed["general"]["floating_toolbar_stickers"].value_or(false));
+    }
+
+    // 升级：旧配置里没有这些键 -> 跟随模板默认值（全开）。
+    const std::string legacy = "[general]\nfloating_toolbar = true\n";
+    for (const auto &baseline : {std::string(), legacy})
+    {
+        const auto upgraded = toml::parse(MergeConfigIntoTemplate(installed, legacy, baseline));
+        REQUIRE(upgraded["stickers"]["enabled"].value_or(false));
+        REQUIRE(upgraded["stickers"]["candidate_hint"].value_or(false));
+        REQUIRE(upgraded["stickers"]["restore_clipboard"].value_or(false));
+        REQUIRE(upgraded["general"]["floating_toolbar_stickers"].value_or(false));
+        REQUIRE_EQ(upgraded["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Shift+KeyB"));
+    }
+
+    // 用户改过 -> 升级后必须保留。没用过表情包的老用户把这些都关掉也一样。
+    const std::string configured = legacy +
+                                   "floating_toolbar_stickers = false\n"
+                                   "[stickers]\nenabled = false\ncandidate_hint = false\nrestore_clipboard = false\n"
+                                   "[keybindings]\nsticker_panel = \"Ctrl+Alt+KeyS\"\n";
+    for (const auto &baseline : {std::string(), legacy, installed})
+    {
+        const auto merged = toml::parse(MergeConfigIntoTemplate(installed, configured, baseline));
+        REQUIRE(!merged["stickers"]["enabled"].value_or(true));
+        REQUIRE(!merged["stickers"]["candidate_hint"].value_or(true));
+        REQUIRE(!merged["stickers"]["restore_clipboard"].value_or(true));
+        REQUIRE(!merged["general"]["floating_toolbar_stickers"].value_or(true));
+        REQUIRE_EQ(merged["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Alt+KeyS"));
+    }
+}
+
 TEST_CASE(candidate_key_config_rejects_invalid_groups_without_changing_state)
 {
     const auto keys = GetConfiguredWordToCharacterKeys();

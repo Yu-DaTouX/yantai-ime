@@ -327,6 +327,7 @@ std::wstring BuildConfigMessage(bool refresh_skin_catalog)
             {"floating_toolbar_punctuation", toolbar.punctuation},
             {"floating_toolbar_character_set", toolbar.character_set},
             {"floating_toolbar_settings", toolbar.settings},
+            {"floating_toolbar_stickers", toolbar.stickers},
             {"floating_toolbar_scale", GetConfiguredFloatingToolbarScale()},
             {"floating_toolbar_font_size", GetConfiguredFloatingToolbarFontSize()},
             {"floating_toolbar_auto_hide", GetConfiguredFloatingToolbarAutoHide()},
@@ -468,6 +469,11 @@ std::wstring BuildConfigMessage(bool refresh_skin_catalog)
             {"candidate_skin_catalog_scanned", g_candidate_skin_catalog.has_value()},
             {"candidate_skin_catalog_revision", g_candidate_skin_catalog_revision},
             {"candidate_skin_directory", skins_root.u8string()}}},
+          {"stickers",
+           {{"enabled", GetConfiguredStickersEnabled()},
+            {"candidate_hint", GetConfiguredStickerCandidateHint()},
+            {"restore_clipboard", GetConfiguredStickerRestoreClipboard()},
+            {"panel_hotkey", GetConfiguredStickerPanelBinding()}}},
           {"network", {{"proxy_mode", network_proxy.mode}, {"proxy_server", network_proxy.server}}},
           {"quanpin",
            {{"autocorrect_transposition", GetConfiguredQuanpinAutocorrectTransposition()},
@@ -677,6 +683,12 @@ bool ApplyConfigUpdate(const json::object &data)
     if (path.rfind(toolbar_prefix, 0) == 0)
         return SetConfiguredFloatingToolbarItemEnabled(path.substr(toolbar_prefix.size()),
                                                        json::value_to<bool>(data.at("value")));
+    if (path == "stickers.enabled")
+        return SetConfiguredStickersEnabled(json::value_to<bool>(data.at("value")));
+    if (path == "stickers.candidate_hint")
+        return SetConfiguredStickerCandidateHint(json::value_to<bool>(data.at("value")));
+    if (path == "stickers.restore_clipboard")
+        return SetConfiguredStickerRestoreClipboard(json::value_to<bool>(data.at("value")));
     if (path == "general.cn_en_mixed_input")
         return SetConfiguredEnglishCandidatesEnabled(json::value_to<bool>(data.at("value")));
     if (path == "general.english_line")

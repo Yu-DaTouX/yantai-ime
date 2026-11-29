@@ -244,6 +244,7 @@ set(SRC_FILES
     "./src/config/ime_config_internal.h"
     "./src/config/ime_config_keys.cpp"
     "./src/config/ime_config_services.cpp"
+    "./src/config/ime_config_stickers.cpp"
     "./src/config/ime_config_template.cpp"
     "./src/config/ime_config_theme.cpp"
     "./src/config/ime_config_toml.cpp"
@@ -284,6 +285,11 @@ set(SRC_FILES
     "./src/log/ftb_diag_log.h"
     "./src/resource/resource.h"
     "./src/resource/resource.rc"
+    # 本地表情库：导入（裁边、去重）、标签与拼音、打分、学习。纯逻辑，不含窗口。
+    "./src/stickers/sticker_image.cpp"
+    "./src/stickers/sticker_image.h"
+    "./src/stickers/sticker_library.cpp"
+    "./src/stickers/sticker_library.h"
     "./src/settings/settings_launcher.cpp"
     "./src/settings/settings_launcher.h"
     "./src/settings/collocation_model.cpp"
@@ -379,7 +385,7 @@ add_dependencies(${PROJECT_NAME} Dictionaries)
 target_link_libraries(${PROJECT_NAME} PRIVATE winhttp)
 target_link_libraries(${PROJECT_NAME} PRIVATE CURL::libcurl)
 target_link_libraries(${PROJECT_NAME} PRIVATE ZLIB::ZLIB)
-target_link_libraries(${PROJECT_NAME} PRIVATE d2d1 dwrite dwmapi shell32 shcore ole32 oleaut32 oleacc bcrypt)
+target_link_libraries(${PROJECT_NAME} PRIVATE d2d1 dwrite dwmapi shell32 shcore ole32 oleaut32 oleacc bcrypt windowscodecs)
 target_link_libraries(${PROJECT_NAME} PRIVATE oleaut32)
 
 # The helper executables below already build at /W4. The server itself -- the process that owns
@@ -502,6 +508,11 @@ add_executable(${SETTINGS_EXECUTABLE_NAME} WIN32
     "./src/window/floating_toolbar_image_layout.h"
     "./src/window/floating_toolbar_skin.cpp"
     "./src/window/floating_toolbar_skin.h"
+    # 本地表情库：导入（裁边、去重）、标签与拼音、打分、学习。纯逻辑，不含窗口。
+    "./src/stickers/sticker_image.cpp"
+    "./src/stickers/sticker_image.h"
+    "./src/stickers/sticker_library.cpp"
+    "./src/stickers/sticker_library.h"
     "./src/settings/dictionary_manager.cpp"
     "./src/settings/dictionary_manager.h"
     "./src/settings/dictionary_validation.cpp"
@@ -518,6 +529,7 @@ add_executable(${SETTINGS_EXECUTABLE_NAME} WIN32
     "./src/config/ime_config_internal.h"
     "./src/config/ime_config_keys.cpp"
     "./src/config/ime_config_services.cpp"
+    "./src/config/ime_config_stickers.cpp"
     "./src/config/ime_config_template.cpp"
     "./src/config/ime_config_theme.cpp"
     "./src/config/ime_config_toml.cpp"
@@ -557,6 +569,8 @@ target_link_libraries(${SETTINGS_EXECUTABLE_NAME} PRIVATE
     d2d1
     dwrite
     shell32
+    # 表情库导入用 WIC 解码图片。
+    windowscodecs
 )
 if(MSVC)
     target_compile_options(${SETTINGS_EXECUTABLE_NAME} PRIVATE /W4)

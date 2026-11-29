@@ -1,0 +1,117 @@
+#include "tests/includes/test_framework.h"
+#include "tests/includes/test_utf8_path.h"
+
+#include "config/ime_config.h"
+#include "engine/contracts/key_chord.h"
+
+#include <windows.h>
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <system_error>
+
+namespace
+{
+class ScopedEnv
+{
+  public:
+    ScopedEnv(const wchar_t *name, const std::wstring &value) : name_(name)
+    {
+        wchar_t buffer[32768];
+        const DWORD length = GetEnvironmentVariableW(name, buffer, 32768);
+        had_previous_ = length != 0 || GetLastError() != ERROR_ENVVAR_NOT_FOUND;
+        previous_.assign(buffer, length);
+        SetEnvironmentVariableW(name, value.c_str());
+    }
+    ~ScopedEnv()
+    {
+        SetEnvironmentVariableW(name_.c_str(), had_previous_ ? previous_.c_str() : nullptr);
+    }
+
+    ScopedEnv(const ScopedEnv &) = delete;
+    ScopedEnv &operator=(const ScopedEnv &) = delete;
+
+  private:
+    std::wstring name_;
+    std::wstring previous_;
+    bool had_previous_ = false;
+};
+
+// 配置与数据目录一起指到临时目录，跑完再指回来：这些用例会改全局配置状态。
+class ScopedProfile
+{
+  public:
+    explicit ScopedProfile(const std::filesystem::path &root)
+        : config_dir_(L"METASEQUOIA_IME_CONFIG_DIR", (root / L"metasequoiaime").wstring()),
+          data_dir_(L"METASEQUOIA_IME_DATA_DIR", (root / L"metasequoiaime").wstring())
+    {
+    }
+
+  private:
+    ScopedEnv config_dir_;
+    ScopedEnv data_dir_;
+};
+
+std::string ReadText(const std::filesystem::path &path)
+{
+    std::ifstream input(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+}
+} // namespace
+
+// [stickers] 三个开关、[keybindings] sticker_panel 与 [general] floating_toolbar_stickers 要真的
+// 读得进内存、写得回 config.toml——设置页的开关全靠这条链路，模板里有关但读不到等于没有。
+TEST_CASE(sticker_settings_round_trip_through_config_file)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = test::TempRoot() / (L"msime-表情配置-" + std::to_wstring(GetCurrentProcessId()));
+    std::error_code error;
+    fs::remove_all(root, error);
+    fs::create_directories(root / L"metasequoiaime", error);
+    REQUIRE(!error);
+    fs::copy_file(MSIME_DEFAULT_CONFIG_PATH, root / L"metasequoiaime" / L"config.default.toml",
+                  fs::copy_options::overwrite_existing, error);
+    REQUIRE(!error);
+
+    {
+        ScopedProfile profile(root);
+        InitImeConfig();
+        // 出厂默认：全开，快捷键 Ctrl+Shift+KeyB。
+        REQUIRE(GetConfiguredStickersEnabled());
+        REQUIRE(GetConfiguredStickerCandidateHint());
+        REQUIRE(GetConfiguredStickerRestoreClipboard());
+        REQUIRE(GetConfiguredFloatingToolbarItems().stickers);
+        REQUIRE_EQ(GetConfiguredStickerPanelBinding(), std::string("Ctrl+Shift+KeyB"));
+        // 出厂快捷键必须能被契约里的解析器认出来，否则面板永远打不开。
+        FanyImeKeyChord::Binding panel;
+        REQUIRE(FanyImeKeyChord::Parse(GetConfiguredStickerPanelBinding(), panel));
+        REQUIRE(panel.Matches('B', FanyImeKeyChord::Control | FanyImeKeyChord::Shift));
+
+        REQUIRE(SetConfiguredStickersEnabled(false));
+        REQUIRE(SetConfiguredStickerCandidateHint(false));
+        REQUIRE(SetConfiguredStickerRestoreClipboard(false));
+        REQUIRE(SetConfiguredFloatingToolbarItemEnabled("stickers", false));
+        REQUIRE(!GetConfiguredStickersEnabled());
+        REQUIRE(!GetConfiguredStickerCandidateHint());
+        REQUIRE(!GetConfiguredStickerRestoreClipboard());
+        REQUIRE(!GetConfiguredFloatingToolbarItems().stickers);
+
+        // 未知按钮名照旧被拒，不会顺手写到 random 键上。
+        REQUIRE(!SetConfiguredFloatingToolbarItemEnabled("sticker", true));
+
+        const std::string written = ReadText(root / L"metasequoiaime" / L"config.toml");
+        REQUIRE(written.find("enabled = false") != std::string::npos);
+        REQUIRE(written.find("floating_toolbar_stickers = false") != std::string::npos);
+
+        // 重新读一遍：值来自文件，不是残留在内存里的那份。
+        InitImeConfig();
+        REQUIRE(!GetConfiguredStickersEnabled());
+        REQUIRE(!GetConfiguredStickerCandidateHint());
+        REQUIRE(!GetConfiguredStickerRestoreClipboard());
+        REQUIRE(!GetConfiguredFloatingToolbarItems().stickers);
+    }
+    InitImeConfig();
+    fs::remove_all(root, error);
+}
