@@ -63,13 +63,15 @@ struct ToolbarIcon
 
 // ftb/default.html after the preview strips #en, #fullwidth and #puncEn.
 const ToolbarIcon kToolbarIcons[] = {
-    {0xE982, L"中", -1}, {0xEC46, L"半", 0}, {0xF111, L"。", 1}, {0xE88D, L"简", 2}, {0xE713, L"设", 3},
+    {0xE982, L"中", -1}, {0xEC46, L"半", 0}, {0xF111, L"。", 1},
+    {0xE88D, L"简", 2},  {0xE713, L"设", 3}, {0xE76E, L"表", 4},
 };
 
 // The skin's button keys for kToolbarIcons, in the same order, with the state each icon shows:
 // Chinese input, half width, Chinese punctuation, simplified.
 const ToolbarImageButtonRequest kToolbarButtons[] = {
-    {"status", "cn"}, {"fullwidth", "half"}, {"punctuation", "cn"}, {"character_set", "simplified"}, {"settings", ""},
+    {"status", "cn"}, {"fullwidth", "half"}, {"punctuation", "cn"}, {"character_set", "simplified"},
+    {"settings", ""}, {"stickers", ""},
 };
 static_assert(std::size(kToolbarButtons) == std::size(kToolbarIcons));
 

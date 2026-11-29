@@ -160,8 +160,8 @@ class ToolbarPreview : public msimeui::Visual
         float scale = 1.0f;
         float iconSize = 24.0f;
         bool shadow = true;
-        // fullwidth, punctuation, character_set, settings
-        bool items[4] = {true, true, true, true};
+        // fullwidth, punctuation, character_set, settings, stickers
+        bool items[5] = {true, true, true, true, true};
         bool centered = false; // host justify-content: center
     };
 

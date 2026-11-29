@@ -1,5 +1,6 @@
 // 表情包配置：总开关、候选窗角标、上屏后恢复剪贴板，以及面板快捷键。
 #include "config/ime_config_internal.h"
+#include "engine/contracts/key_chord.h"
 #include <string>
 
 using namespace ime_config_detail;
@@ -46,4 +47,16 @@ bool SetConfiguredStickerRestoreClipboard(bool enabled)
 const std::string &GetConfiguredStickerPanelBinding()
 {
     return g_sticker_panel_binding;
+}
+
+bool SetConfiguredStickerPanelBinding(const std::string &binding)
+{
+    // 与 toggle_english_candidates 同一套格式：Ctrl / Ctrl+Shift + 一个键，空串表示未绑定。
+    FanyImeKeyChord::Binding parsed;
+    if (!FanyImeKeyChord::Parse(binding, parsed))
+        return false;
+    if (!WriteConfiguredValue("keybindings", "sticker_panel", EscapeTomlBasicString(binding)))
+        return false;
+    g_sticker_panel_binding = binding;
+    return true;
 }

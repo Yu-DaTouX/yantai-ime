@@ -1048,8 +1048,9 @@ VisualPtr BuildShortcutPage(PageContext &context)
         auto list = std::make_shared<Column>(0.0f);
         const std::pair<const char *, const wchar_t *> rows[] = {{"englishCandidatesHotkey", L"切换英文候选模式"},
                                                                  {"fullWidthHotkey", L"全角 / 半角切换"},
-                                                                 {"punctuationHotkey", L"中文 / 英文标点切换"}};
-        const wchar_t *defaults[] = {L"Ctrl + Shift + E", L"Ctrl + Shift + Space", L"Ctrl + ."};
+                                                                 {"punctuationHotkey", L"中文 / 英文标点切换"},
+                                                                 {"stickerPanelHotkey", L"打开表情面板"}};
+        const wchar_t *defaults[] = {L"Ctrl + Shift + E", L"Ctrl + Shift + Space", L"Ctrl + .", L"Ctrl + Shift + B"};
         for (size_t i = 0; i < std::size(rows); ++i)
         {
             auto editor = std::make_shared<ShortcutEditor>(rows[i].first, defaults[i]);

@@ -84,6 +84,8 @@ constexpr ToolbarIcon kIconPuncCn = {0xF111, L"。"};
 constexpr ToolbarIcon kIconSimplified = {0xE88D, L"简"};
 constexpr ToolbarIcon kIconTraditional = {0xE88C, L"繁"};
 constexpr ToolbarIcon kIconSettings = {0xE713, L"设"};
+// Segoe Fluent Icons / MDL2 Assets 的 Emoji 笑脸，两条字体都有这个码位。
+constexpr ToolbarIcon kIconStickers = {0xE76E, L"表"};
 
 float ToolbarUserScale()
 {
@@ -754,6 +756,11 @@ void FloatingToolbarPresenter::RebuildScene()
     if (items.settings)
     {
         specs.push_back(GlyphSpec("settings", "", kIconSettings, []() { OpenSettingsApplication(); }));
+    }
+    if (items.stickers)
+    {
+        // 打开设置窗口并直接停在「表情包」页。
+        specs.push_back(GlyphSpec("stickers", "", kIconStickers, []() { OpenSettingsStickersApplication(); }));
     }
 
     impl_->imageButtons.clear();

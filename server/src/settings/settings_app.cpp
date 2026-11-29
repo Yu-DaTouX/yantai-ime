@@ -58,6 +58,8 @@ constexpr wchar_t kSingleInstanceMutex[] = L"Local\\MetasequoiaImeSettings.Singl
 constexpr UINT kActivateExistingWindow = WM_APP + 1;
 constexpr UINT kOpenAboutSection = WM_APP + 2;
 constexpr UINT kOpenTranslationSection = WM_APP + 7;
+// 悬浮工具栏的「表情」按钮：打开窗口并直接停在「表情包」页。
+constexpr UINT kOpenStickersSection = WM_APP + 8;
 constexpr UINT kScanSkinCatalog = WM_APP + 3;
 constexpr UINT kWorkerCompleted = WM_APP + 4;
 // Sent by settings_launcher.cpp (the Server exiting) and by the installer: close for real.
@@ -77,6 +79,7 @@ std::unique_ptr<native_settings::SettingsWindow> g_native;
 bool g_window_minimized = false;
 bool g_open_about_on_ready = false;
 bool g_open_translation_on_ready = false;
+bool g_open_stickers_on_ready = false;
 HWND g_settings_hwnd = nullptr;
 std::optional<CandidateSkinCatalog::ScanResult> g_candidate_skin_catalog;
 uint64_t g_candidate_skin_catalog_revision = 0;
@@ -172,6 +175,14 @@ void ShowAboutSection()
     }
 }
 
+void ShowStickersSection()
+{
+    if (g_native)
+    {
+        g_native->ShowPage("stickers-settings");
+    }
+}
+
 void ApplySettingsChromeTheme(HWND hwnd = nullptr)
 {
     const HWND target = hwnd ? hwnd : g_settings_hwnd;
@@ -206,6 +217,13 @@ bool IsInputStateShortcutPath(const std::string &path)
     return InputStateShortcutIndex(path) < FanyImeInputStateShortcuts::Definitions.size();
 }
 
+// 快捷键页用同一个编辑器管表情面板这一项：它不在 engine 契约的 InputStateShortcuts 里（那一组是 TSF
+// 按键路由用的，生效由另一处实现），所以单独追加一条元数据，写入走 keybindings.sticker_panel。
+bool IsShortcutEditorPath(const std::string &path)
+{
+    return IsInputStateShortcutPath(path) || path == "keybindings.sticker_panel";
+}
+
 nlohmann::json BuildInputStateShortcutMetadata()
 {
     using namespace FanyImeInputStateShortcuts;
@@ -232,6 +250,17 @@ nlohmann::json BuildInputStateShortcutMetadata()
     for (const auto &key : FanyImeKeyChord::NamedKeys)
         keys.push_back(
             nlohmann::json{{"code", std::string(key.name)}, {"vk", key.key}, {"label", std::string(key.label)}});
+    {
+        const std::string binding = GetConfiguredStickerPanelBinding();
+        FanyImeKeyChord::Binding parsed;
+        const bool valid = binding != FanyImeKeyChord::InvalidValue && FanyImeKeyChord::Parse(binding, parsed);
+        actions.push_back(nlohmann::json{{"key", std::string("sticker_panel")},
+                                         {"label", std::string("表情面板")},
+                                         {"editor", std::string("stickerPanelHotkey")},
+                                         {"defaultBinding", std::string("Ctrl+Shift+KeyB")},
+                                         {"binding", valid ? binding : std::string()},
+                                         {"problem", valid ? std::string() : std::string("快捷键格式无效")}});
+    }
     return {{"actions", std::move(actions)},
             {"reserved", std::move(reserved)},
             {"warnings", std::move(warnings)},
@@ -786,6 +815,9 @@ bool ApplyConfigUpdate(const json::object &data)
         return SetConfiguredCharacterSetShortcutEnabled(json::value_to<bool>(data.at("value")));
     if (path == "keybindings.commit_pinyin_shift_enter")
         return SetConfiguredPinyinCommitShortcutEnabled(json::value_to<bool>(data.at("value")));
+    if (path == "keybindings.sticker_panel")
+        return data.at("value").is_string() &&
+               SetConfiguredStickerPanelBinding(json::value_to<std::string>(data.at("value")));
     if (const std::size_t index = InputStateShortcutIndex(path); index < FanyImeInputStateShortcuts::Definitions.size())
         return data.at("value").is_string() &&
                SetConfiguredInputStateShortcut(index, json::value_to<std::string>(data.at("value")));
@@ -1017,7 +1049,7 @@ void HandleClientMessage(HWND hwnd, const std::string &raw)
                      path == "association.sentence_neural_keyboard"))
                     NotifyImeServerRestart();
                 // The shortcut editor waits for persisted state even for a failed/no-op write.
-                const bool force_snapshot = IsInputStateShortcutPath(path);
+                const bool force_snapshot = IsShortcutEditorPath(path);
                 auto completion = ConfigCompletion(false, force_snapshot);
                 return [saved, completion = std::move(completion)] {
                     completion();
@@ -1363,6 +1395,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_pa
         ActivateWindow(hwnd);
         ShowAboutSection();
         return 0;
+    case kOpenStickersSection:
+        ActivateWindow(hwnd);
+        ShowStickersSection();
+        return 0;
     case kScanSkinCatalog:
         PostConfig(true);
         return 0;
@@ -1536,6 +1572,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show_
     const std::wstring arguments = command_line ? command_line : L"";
     g_open_about_on_ready = arguments.find(L"--about") != std::wstring::npos;
     g_open_translation_on_ready = arguments.find(L"--translation") != std::wstring::npos;
+    g_open_stickers_on_ready = arguments.find(L"--stickers") != std::wstring::npos;
     // Older shortcuts may still pass --d2d / --webview2, which used to pick the renderer
     // for one run. There is only the Direct2D window now; both are ignored.
     // The Direct2D window's first frame spends ~200ms bringing up the GPU driver. Start
@@ -1562,6 +1599,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show_
         {
             PostMessageW(existing,
                          g_open_translation_on_ready ? kOpenTranslationSection
+                         : g_open_stickers_on_ready  ? kOpenStickersSection
                          : g_open_about_on_ready     ? kOpenAboutSection
                                                      : kActivateExistingWindow,
                          0, 0);
@@ -1646,12 +1684,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show_
     callbacks.postToHost = [hwnd](const std::string &message) { HandleClientMessage(hwnd, message); };
     g_native = std::make_unique<native_settings::SettingsWindow>(hwnd, std::move(callbacks),
                                                                  g_open_translation_on_ready ? "input"
+                                                                 : g_open_stickers_on_ready  ? "stickers-settings"
                                                                  : g_open_about_on_ready     ? "about-settings"
                                                                                              : "");
     g_native->SetLightTheme(g_settings_light);
     g_native->SetLaunchAnimation(launch_animation);
     TraceStartup("ui: native window built");
     g_open_about_on_ready = false;
+    g_open_translation_on_ready = false;
+    g_open_stickers_on_ready = false;
     // Cloaked until the first frame is drawn, so the compositor never shows the
     // surface before it is painted (white, whatever the theme).
     BOOL cloak = TRUE;

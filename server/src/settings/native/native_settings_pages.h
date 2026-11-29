@@ -116,6 +116,7 @@ VisualPtr BuildDictionaryPage(PageContext &context);
 VisualPtr BuildSkinPage(PageContext &context);
 VisualPtr BuildToolsPage(PageContext &context);
 VisualPtr BuildFloatingToolbarPage(PageContext &context);
+VisualPtr BuildStickersPage(PageContext &context);
 VisualPtr BuildHelpPage(PageContext &context);
 VisualPtr BuildAboutPage(PageContext &context);
 VisualPtr BuildFeedbackPage(PageContext &context);

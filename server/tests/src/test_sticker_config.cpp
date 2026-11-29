@@ -115,3 +115,45 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
     InitImeConfig();
     fs::remove_all(root, error);
 }
+
+// 快捷键页的表情面板一项：写法要真的落进 config.toml，重读后还在；空串表示不绑定；
+// 格式不对的串不能写进去，否则设置页会显示一个永远打不开的键。
+TEST_CASE(sticker_panel_binding_round_trips_and_rejects_bad_format)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = test::TempRoot() / (L"msime-表情快捷键-" + std::to_wstring(GetCurrentProcessId()));
+    std::error_code error;
+    fs::remove_all(root, error);
+    fs::create_directories(root / L"metasequoiaime", error);
+    REQUIRE(!error);
+    fs::copy_file(MSIME_DEFAULT_CONFIG_PATH, root / L"metasequoiaime" / L"config.default.toml",
+                  fs::copy_options::overwrite_existing, error);
+    REQUIRE(!error);
+
+    {
+        ScopedProfile profile(root);
+        InitImeConfig();
+        REQUIRE(SetConfiguredStickerPanelBinding("Ctrl+Shift+KeyM"));
+        REQUIRE_EQ(GetConfiguredStickerPanelBinding(), std::string("Ctrl+Shift+KeyM"));
+
+        // 不绑定：空串合法，读回来还是空串。
+        REQUIRE(SetConfiguredStickerPanelBinding(""));
+        REQUIRE_EQ(GetConfiguredStickerPanelBinding(), std::string(""));
+
+        // 没有 Ctrl、键名认不出、带 Alt 都不是这个编辑器能产出的写法，一律不落盘。
+        REQUIRE(!SetConfiguredStickerPanelBinding("Shift+KeyM"));
+        REQUIRE(!SetConfiguredStickerPanelBinding("Ctrl+Shift+Nope"));
+        REQUIRE(!SetConfiguredStickerPanelBinding("Ctrl+Alt+KeyM"));
+        REQUIRE_EQ(GetConfiguredStickerPanelBinding(), std::string(""));
+
+        REQUIRE(SetConfiguredStickerPanelBinding("Ctrl+KeyJ"));
+        const std::string written = ReadText(root / L"metasequoiaime" / L"config.toml");
+        REQUIRE(written.find("sticker_panel = \"Ctrl+KeyJ\"") != std::string::npos);
+
+        // 重开配置：值来自文件，不是内存里剩下的那一份。
+        InitImeConfig();
+        REQUIRE_EQ(GetConfiguredStickerPanelBinding(), std::string("Ctrl+KeyJ"));
+    }
+    InitImeConfig();
+    fs::remove_all(root, error);
+}

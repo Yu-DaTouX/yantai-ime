@@ -14,6 +14,7 @@ constexpr wchar_t kHandwritingPanelWindowClass[] = L"msimeui.HandwritingDemo";
 constexpr UINT kActivateSettings = WM_APP + 1;
 constexpr UINT kOpenSettingsAbout = WM_APP + 2;
 constexpr UINT kOpenSettingsTranslation = WM_APP + 7;
+constexpr UINT kOpenSettingsStickers = WM_APP + 8;
 constexpr UINT kQuitSettings = WM_APP + 5;
 
 bool OpenSiblingApplication(const wchar_t *executable_name, const wchar_t *window_class)
@@ -95,6 +96,20 @@ bool OpenSettingsTranslationApplication()
     module.resize(size);
     const auto application = std::filesystem::path(module).parent_path() / L"MetasequoiaImeSettings.exe";
     return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", application.c_str(), L"--translation",
+                                                   application.parent_path().c_str(), SW_SHOWNORMAL)) > 32;
+}
+
+bool OpenSettingsStickersApplication()
+{
+    if (const HWND existing = FindWindowW(kSettingsWindowClass, nullptr))
+        return ActivateSettingsWindow(existing, kOpenSettingsStickers);
+    std::wstring module(32768, L'\0');
+    const DWORD size = GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size()));
+    if (!size || size >= module.size())
+        return false;
+    module.resize(size);
+    const auto application = std::filesystem::path(module).parent_path() / L"MetasequoiaImeSettings.exe";
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", application.c_str(), L"--stickers",
                                                    application.parent_path().c_str(), SW_SHOWNORMAL)) > 32;
 }
 

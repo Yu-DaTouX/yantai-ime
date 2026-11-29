@@ -231,6 +231,7 @@ const std::vector<PageInfo> &Pages()
         {"skin", L"皮肤", L"sidebar/skin.svg", &BuildSkinPage},
         {"tools-settings", L"实用功能", L"sidebar/utilities.svg", &BuildToolsPage},
         {"floating-toolbar", L"悬浮工具栏", L"sidebar/floating_toolbar.svg", &BuildFloatingToolbarPage},
+        {"stickers-settings", L"表情包", L"sidebar/stickers.svg", &BuildStickersPage},
         {"help-settings", L"帮助", L"sidebar/help.svg", &BuildHelpPage},
         {"about-settings", L"关于", L"sidebar/about.svg", &BuildAboutPage},
         {"feedback-settings", L"反馈", L"sidebar/feedback.svg", &BuildFeedbackPage},

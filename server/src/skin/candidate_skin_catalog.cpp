@@ -1372,6 +1372,8 @@ const std::vector<std::string> *ToolbarButtonStates(const std::string &key)
         return &characterSet;
     if (key == "settings")
         return &stateless;
+    if (key == "stickers")
+        return &stateless;
     return nullptr;
 }
 

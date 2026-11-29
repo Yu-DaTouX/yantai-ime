@@ -195,7 +195,9 @@ bool SetConfiguredStickerCandidateHint(bool enabled);
 bool GetConfiguredStickerRestoreClipboard();
 bool SetConfiguredStickerRestoreClipboard(bool enabled);
 // 表情面板快捷键的原样配置（"Ctrl+Shift+KeyB"），空串表示未绑定，解析由调用方完成。
+// 写入只接受能被 FanyImeKeyChord::Parse 认出的写法；格式不对时不落盘、返回 false。
 const std::string &GetConfiguredStickerPanelBinding();
+bool SetConfiguredStickerPanelBinding(const std::string &binding);
 int GetConfiguredEnglishMixedInputMinChars();
 bool SetConfiguredEnglishMixedInputMinChars(int min_chars);
 int GetConfiguredEnglishMixedInputFirstPageCount();
