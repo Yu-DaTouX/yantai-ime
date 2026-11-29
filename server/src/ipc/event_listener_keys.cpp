@@ -862,9 +862,11 @@ void HandleImeKey(uint64_t client_id, uint64_t activation_epoch, uint64_t reques
         // 快速回复：有表情命中就上屏第一张，没有就什么都不做；两种情况都不动组合。
         if (Global::Keycode == static_cast<unsigned>(FanyImeInputStateShortcuts::Action::StickerQuickSend))
         {
-            SendFirstStickerForCurrentCandidate();
+            // 先回这颗键，再清组合、发粘贴：粘贴指令若抢在按键回复之前到 DLL，DLL 会把这颗键判成
+            // 投递不明并重置会话，图片就贴不出来。
             Global::MsgTypeToTsf = Global::DataFromServerMsgType::NavigationIgnored;
             SendCurrentDataToClient(client_id, activation_epoch, request_id);
+            SendFirstStickerForCurrentCandidate();
             return;
         }
         SetEnglishInputMode(!g_english_input_mode);

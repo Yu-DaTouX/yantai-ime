@@ -158,6 +158,10 @@ constexpr UINT_PTR TIMER_FOCUS_CARET_STATE = 7;
 // The id must not collide with the constants above.
 constexpr UINT_PTR TIMER_COMMIT_REPLY_POLL = 8;
 constexpr UINT COMMIT_REPLY_POLL_INTERVAL_MS = 1;
+// 表情粘贴遇到还在等 Server 回复的按键时，隔一小段再试，不抢在那颗键前面取消组合。
+constexpr UINT_PTR TIMER_STICKER_PASTE_RETRY = 9;
+constexpr UINT STICKER_PASTE_RETRY_INTERVAL_MS = 15;
+constexpr WPARAM STICKER_PASTE_MAX_RETRIES = 40;
 // Runs after the focus status resend and the reconnect it may trigger, so the
 // Server has activated this client before the badge request arrives.
 constexpr UINT FOCUS_CARET_STATE_DELAY_MS = 120;
@@ -975,6 +979,7 @@ class CMetasequoiaIME : public ITfTextInputProcessorEx,
     std::deque<DeferredKeyDown> _deferredKeyDowns;
     DeferredKeyDown _deferredKeyInFlight;
     bool _hasDeferredKeyInFlight;
+    WPARAM _stickerPasteRetries = 0;
     uint64_t _deferredKeyReplayToken;
     uint64_t _nextDeferredKeyReplayToken;
     bool _deferredKeyProjectionValid;

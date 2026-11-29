@@ -1308,21 +1308,35 @@ void CMetasequoiaIME::_RunPendingStickerPaste()
         return;
     }
 
-    INPUT inputs[4] = {};
-    inputs[0].type = INPUT_KEYBOARD;
-    inputs[0].ki.wVk = VK_CONTROL;
-    inputs[0].ki.dwExtraInfo = PASTE_STICKER_SENDINPUT_EXTRA_INFO;
-    inputs[1].type = INPUT_KEYBOARD;
-    inputs[1].ki.wVk = 'V';
-    inputs[1].ki.dwExtraInfo = PASTE_STICKER_SENDINPUT_EXTRA_INFO;
-    inputs[2] = inputs[1];
-    inputs[2].ki.dwFlags = KEYEVENTF_KEYUP;
-    inputs[3] = inputs[0];
-    inputs[3].ki.dwFlags = KEYEVENTF_KEYUP;
+    // 从快捷键（如 Ctrl+Shift+Q）触发时用户手指往往还按着 Shift / Alt / Win，直接注 Ctrl+V
+    // 宿主收到的就是 Ctrl+Shift+V 之类，什么都不贴。先把这些还按着的修饰键抬起来。
+    INPUT inputs[12] = {};
+    UINT count = 0;
+    auto push = [&](WORD vk, DWORD flags) {
+        inputs[count].type = INPUT_KEYBOARD;
+        inputs[count].ki.wVk = vk;
+        inputs[count].ki.dwFlags = flags;
+        inputs[count].ki.dwExtraInfo = PASTE_STICKER_SENDINPUT_EXTRA_INFO;
+        ++count;
+    };
+    // Shift 无条件补一个抬起：触发键的 Shift 抬起可能还压在延迟按键队列里，宿主按自己收到的
+    // 消息顺序判断修饰键，会把注入的 V 当成 Ctrl+Shift+V。没按着时多一个抬起无害。
+    push(VK_SHIFT, KEYEVENTF_KEYUP);
+    // Alt / Win 只在确实按着时抬：凭空的 Alt 抬起会让宿主激活菜单栏。
+    for (const WORD vk : {static_cast<WORD>(VK_LMENU), static_cast<WORD>(VK_RMENU), static_cast<WORD>(VK_LWIN),
+                          static_cast<WORD>(VK_RWIN)})
+    {
+        if ((GetAsyncKeyState(vk) & 0x8000) != 0)
+            push(vk, KEYEVENTF_KEYUP);
+    }
+    push(VK_CONTROL, 0);
+    push('V', 0);
+    push('V', KEYEVENTF_KEYUP);
+    push(VK_CONTROL, KEYEVENTF_KEYUP);
 
-    // 这四颗事件带自己的标记：按键预判看到它就直放行（见 IsSelfGeneratedSendInputExtraInfo），
+    // 这些事件带自己的标记：按键预判看到它就直放行（见 IsSelfGeneratedSendInputExtraInfo），
     // 不会把 Ctrl 当成快捷键或把 V 当成拼音字母。
     DebugTsfIssue47(L"sticker-paste-sendinput", FANY_IME_NO_REQUEST_ID, 'V', 0, 0, 0,
-                    SendInput(ARRAYSIZE(inputs), inputs, sizeof(INPUT)) == ARRAYSIZE(inputs) ? 1 : 0, _IsComposing(), 0,
-                    S_OK, _CaptureCompositionEpoch());
+                    SendInput(count, inputs, sizeof(INPUT)) == count ? 1 : 0, _IsComposing(), 0, S_OK,
+                    _CaptureCompositionEpoch());
 }

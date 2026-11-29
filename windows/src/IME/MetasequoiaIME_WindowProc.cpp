@@ -541,6 +541,12 @@ LRESULT CALLBACK CMetasequoiaIME_WindowProc(HWND hWnd, UINT message, WPARAM wPar
         break;
     }
     case WM_TIMER: {
+        if (wParam == TIMER_STICKER_PASTE_RETRY)
+        {
+            KillTimer(hWnd, TIMER_STICKER_PASTE_RETRY);
+            PostMessage(hWnd, WM_PasteStickerFromClipboard, pIME->_stickerPasteRetries, 0);
+            break;
+        }
         if (wParam == TIMER_COMMIT_REPLY_POLL)
         {
             // A committing key could not settle its reply in the last slice, so
@@ -692,6 +698,14 @@ LRESULT CALLBACK CMetasequoiaIME_WindowProc(HWND hWnd, UINT message, WPARAM wPar
         break;
     }
     case WM_PasteStickerFromClipboard: {
+        // 由快捷键（快速回复）触发时，那颗键的回复可能还在路上：此刻取消组合会让 DLL 把那颗键判成
+        // 投递不明、重置会话，注入的 Ctrl+V 也跟着被延迟按键队列清掉。等按键队列空了再贴。
+        if ((pIME->_hasDeferredKeyInFlight || !pIME->_deferredKeyDowns.empty()) && wParam < STICKER_PASTE_MAX_RETRIES)
+        {
+            pIME->_stickerPasteRetries = wParam + 1;
+            SetTimer(hWnd, TIMER_STICKER_PASTE_RETRY, STICKER_PASTE_RETRY_INTERVAL_MS, nullptr);
+            break;
+        }
         // Server 已经把图片放进剪贴板。这里只负责把当前组合取消掉：真正的 Ctrl+V 在取消组合的
         // 编辑会话跑完后由 WM_StickerPasteSendInput 发。
         // 现在才记下这次粘贴属于哪个焦点会话、哪个前台窗口：从投递到收到之间用户可能已经切走。
