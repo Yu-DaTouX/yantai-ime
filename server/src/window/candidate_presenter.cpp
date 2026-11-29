@@ -1000,6 +1000,8 @@ void CandidatePresenter::PlaceAndShow(POINT caret, float widthDip, float heightD
         SetWindowPos(hwnd_, nullptr, x, y, 0, 0, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE);
     }
     SetCandidateHostCloaked(false);
+    // 上面那次 HWND_TOPMOST 可能被系统静默忽略，这里确认一次，没生效就补上。
+    PinHostTopmostChecked(hwnd_);
     // Acceptance trace for the RDP candidate-scale fix: which scale authority
     // won, and the system's own (potentially diverging) DPI values. Coordinates
     // and DPI only — never user input, per the diagnostic logging red lines.

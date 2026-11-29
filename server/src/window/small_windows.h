@@ -19,6 +19,10 @@ bool AreSmallWindowsTopmostApplied();
 void RaiseTrayMenuAboveSmallWindows(const wchar_t *reason);
 // 托盘菜单正打开在用户面前时为 true。
 bool IsTrayMenuOpenToUser();
+// 把宿主提到 HWND_TOPMOST，并确认真的生效。实测宿主偶尔会卡在「单独设 HWND_TOPMOST 被系统
+// 静默忽略」的状态（调用返回成功、WS_EX_TOPMOST 却没置上），候选窗于是落到前台窗口下面：
+// 看不见，点击也落到宿主程序上。先 HWND_NOTOPMOST 再 HWND_TOPMOST 能把它拉回来。
+void PinHostTopmostChecked(HWND hwnd);
 
 // --- 皮肤与主题 ---
 

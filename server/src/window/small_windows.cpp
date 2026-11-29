@@ -51,8 +51,7 @@ void PinHostTopmost(HWND hwnd)
     {
         return;
     }
-    constexpr UINT flag = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE;
-    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flag);
+    PinHostTopmostChecked(hwnd);
 }
 
 void ApplySmallWindowTopmostStep(SmallWindowTopmostStep step)
@@ -202,6 +201,22 @@ void RenderFloatingToolbarState()
     }
 }
 } // namespace
+
+void PinHostTopmostChecked(HWND hwnd)
+{
+    if (!hwnd)
+    {
+        return;
+    }
+    constexpr UINT flag = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE;
+    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flag);
+    if ((GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
+    {
+        return;
+    }
+    SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flag);
+    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flag);
+}
 
 bool EnsureSmallWindowsTopmost(const wchar_t *reason)
 {
