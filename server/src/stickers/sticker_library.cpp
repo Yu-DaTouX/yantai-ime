@@ -1140,6 +1140,13 @@ void StickerLibrary::CollectMatchesLocked(const std::string &query, bool panel_s
                 return;
             weight = 1.0;
         }
+        else if (!panel_search && !tag.confirmed &&
+                 (tag.source == TagSource::AiEmotion || tag.source == TagSource::AiScene))
+        {
+            // 模型推测的情绪、场景没经过用户确认前不参与打字联想：2B 小模型给大半图片都打上
+            // 「害羞」「期待」，直接参与会让这些常用词一打就冒出一堆不相干的图。面板搜索仍能搜到。
+            return;
+        }
         const double value = weight * match;
         if (value <= 0.0)
             return;

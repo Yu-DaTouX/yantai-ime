@@ -354,6 +354,29 @@ TEST_CASE(sticker_query_excludes_look_tags_and_blocked_rows)
     REQUIRE(library.BlockedForTerm("").empty());
 }
 
+TEST_CASE(sticker_query_skips_unconfirmed_model_guesses_until_confirmed)
+{
+    Workspace workspace("unconfirmed");
+    stickers::StickerLibrary library;
+    REQUIRE(library.Open(workspace.root(), {}));
+    const fs::path source = workspace.file("guess.png");
+    WriteSyntheticPng(source, 80, 80, 0, 40, 40);
+    REQUIRE_EQ(library.ImportFiles({source}, "包").imported, 1);
+    const auto sticker = library.ListByPack(library.Packs()[0].id, 1)[0];
+    REQUIRE(library.AddTag(sticker.id, "害羞", stickers::TagSource::AiEmotion, false));
+    REQUIRE(library.AddTag(sticker.id, "买东西", stickers::TagSource::AiScene, false));
+    REQUIRE(library.AddTag(sticker.id, "早安", stickers::TagSource::Ocr, false));
+
+    // 模型猜的情绪、场景未确认时不进打字联想，面板搜索能搜到；图中原文不受影响。
+    REQUIRE(library.Query("害羞", 10).empty());
+    REQUIRE(library.Query("买东西", 10).empty());
+    REQUIRE_EQ(library.Search("害羞", 10).size(), static_cast<size_t>(1));
+    REQUIRE_EQ(library.Query("早安", 10).size(), static_cast<size_t>(1));
+
+    REQUIRE(library.SetTagConfirmed(sticker.id, "害羞", true));
+    REQUIRE_EQ(library.Query("害羞", 10).size(), static_cast<size_t>(1));
+}
+
 TEST_CASE(sticker_emoji_bridge_links_synonyms_through_others_db)
 {
     Workspace workspace("emoji");
