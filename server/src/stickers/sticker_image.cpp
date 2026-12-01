@@ -355,7 +355,6 @@ bool SaveImport(const std::filesystem::path &source, const std::filesystem::path
             saved->width = static_cast<int>(width);
             saved->height = static_cast<int>(height);
             saved->animated = true;
-            saved->cropped = false;
         }
         return true;
     }
@@ -375,10 +374,8 @@ bool SaveImport(const std::filesystem::path &source, const std::filesystem::path
         return fail("图片解码失败");
     }
 
-    const CropBox box = ComputeCropBox(pixels, static_cast<int>(width), static_cast<int>(height));
-    const bool need_crop =
-        box.width != static_cast<int>(width) || box.height != static_cast<int>(height) || box.x != 0 || box.y != 0;
-
+    // 导入不改图：裁边只用于自动打标签发给模型的那份副本（见 sticker_auto_tag.cpp），
+    // 写进包目录的必须是用户原图的全部像素，否则裁掉的主体、字幕永远回不来了。
     const std::filesystem::path target = destination_dir / (base + L".png");
     ComPtr<IWICStream> stream;
     ComPtr<IWICBitmapEncoder> encoder;
@@ -393,45 +390,24 @@ bool SaveImport(const std::filesystem::path &source, const std::filesystem::path
     {
         return fail("保存 PNG 失败");
     }
-    const UINT out_width = static_cast<UINT>(box.width);
-    const UINT out_height = static_cast<UINT>(box.height);
-    if (FAILED(encode_frame->SetSize(out_width, out_height)))
+    if (FAILED(encode_frame->SetSize(width, height)))
         return fail("保存 PNG 失败");
     WICPixelFormatGUID format = GUID_WICPixelFormat32bppPBGRA;
     if (FAILED(encode_frame->SetPixelFormat(&format)))
         return fail("保存 PNG 失败");
-    // 裁边后的像素直接给编码器：复制一份出来，免得 WritePixels 的步长要和原图对齐。
-    std::vector<std::uint8_t> cropped_pixels;
-    if (need_crop)
-    {
-        const std::size_t out_stride = static_cast<std::size_t>(out_width) * 4;
-        cropped_pixels.resize(out_stride * out_height);
-        for (UINT row = 0; row < out_height; ++row)
-        {
-            const std::size_t source_offset =
-                (static_cast<std::size_t>(box.y + static_cast<int>(row)) * width + box.x) * 4;
-            std::copy_n(pixels.begin() + static_cast<std::ptrdiff_t>(source_offset), out_stride,
-                        cropped_pixels.begin() + static_cast<std::ptrdiff_t>(row * out_stride));
-        }
-        if (FAILED(encode_frame->WritePixels(out_height, static_cast<UINT>(out_stride),
-                                             static_cast<UINT>(cropped_pixels.size()), cropped_pixels.data())))
-            return fail("保存 PNG 失败");
-    }
-    else if (FAILED(encode_frame->WritePixels(out_height, static_cast<UINT>(stride), static_cast<UINT>(pixels.size()),
-                                              pixels.data())))
-    {
+    // 像素直接给编码器：WritePixels 要求数据按行紧排，这里的 stride 正好是 width * 4。
+    if (FAILED(encode_frame->WritePixels(height, static_cast<UINT>(stride), static_cast<UINT>(pixels.size()),
+                                         pixels.data())))
         return fail("保存 PNG 失败");
-    }
     if (FAILED(encode_frame->Commit()) || FAILED(encoder->Commit()))
         return fail("保存 PNG 失败");
 
     if (saved)
     {
         saved->file = metasequoia::path_to_utf8(target.filename());
-        saved->width = box.width;
-        saved->height = box.height;
+        saved->width = static_cast<int>(width);
+        saved->height = static_cast<int>(height);
         saved->animated = false;
-        saved->cropped = need_crop;
     }
     return true;
 }

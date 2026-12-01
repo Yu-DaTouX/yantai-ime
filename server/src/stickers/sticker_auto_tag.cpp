@@ -1,5 +1,6 @@
 #include "stickers/sticker_auto_tag.h"
 
+#include "stickers/sticker_image.h"
 #include "utils/common_utils.h"
 #include "utils/network_proxy.h"
 
@@ -640,13 +641,17 @@ bool EncodeImageDataUrl(const std::filesystem::path &path, std::string *data_url
         *error = "无法读取图片像素";
         return false;
     }
+    // 发给模型的是副本，先裁掉手机截图的状态栏和纯色边框，免得 OCR 把「9:30」「返回」也认成图里的字。
+    // 只裁这份副本：导入的图按原样存，用户看到的和贴出去的都不动。
+    const image::CropBox box = image::ComputeCropBox(source_pixels, target_width, target_height);
     // 预乘 BGRA 叠到白底：out = src + (255 - alpha)，各通道截到 255。
-    std::vector<std::uint8_t> rgb(static_cast<size_t>(target_width) * 3 * target_height);
-    for (UINT y = 0; y < target_height; ++y)
+    std::vector<std::uint8_t> rgb(static_cast<size_t>(box.width) * 3 * static_cast<size_t>(box.height));
+    for (int y = 0; y < box.height; ++y)
     {
-        const std::uint8_t *input = source_pixels.data() + static_cast<size_t>(y) * source_stride;
-        std::uint8_t *output = rgb.data() + static_cast<size_t>(y) * target_width * 3;
-        for (UINT x = 0; x < target_width; ++x)
+        const std::uint8_t *input =
+            source_pixels.data() + static_cast<size_t>(box.y + y) * source_stride + static_cast<size_t>(box.x) * 4;
+        std::uint8_t *output = rgb.data() + static_cast<size_t>(y) * static_cast<size_t>(box.width) * 3;
+        for (int x = 0; x < box.width; ++x)
         {
             const int alpha = input[x * 4 + 3];
             const int background = 255 - alpha;
@@ -660,7 +665,7 @@ bool EncodeImageDataUrl(const std::filesystem::path &path, std::string *data_url
 
     std::vector<std::uint8_t> png;
     std::string encode_error;
-    if (!EncodePng(rgb, target_width, target_height, &png, &encode_error))
+    if (!EncodePng(rgb, static_cast<UINT>(box.width), static_cast<UINT>(box.height), &png, &encode_error))
     {
         *error = encode_error;
         return false;

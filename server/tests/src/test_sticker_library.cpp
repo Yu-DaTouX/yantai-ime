@@ -225,7 +225,7 @@ TEST_CASE(sticker_tag_source_weights_match_design_table)
     }
 }
 
-TEST_CASE(sticker_import_copies_crops_and_deduplicates)
+TEST_CASE(sticker_import_copies_files_and_deduplicates)
 {
     Workspace workspace("import");
     const fs::path source = workspace.file("截图.png");
@@ -239,14 +239,15 @@ TEST_CASE(sticker_import_copies_crops_and_deduplicates)
     REQUIRE_EQ(first.failed, 0);
     REQUIRE(first.pack_id != 0);
 
-    // 图片落在 <data>/stickers/<包目录>/ 下，并且已经裁过边。
+    // 图片落在 <data>/stickers/<包目录>/ 下，尺寸和源图一致：导入不改用户的图（裁边只用在
+    // 自动打标签的副本上），否则被裁掉的主体和字幕永远回不来。
     const fs::path pack_directory = workspace.root() / "stickers" / "pack";
     REQUIRE(fs::exists(pack_directory));
     const auto entries = library.ListByPack(first.pack_id, 10);
     REQUIRE_EQ(entries.size(), static_cast<size_t>(1));
     REQUIRE(fs::exists(fs::u8path(entries[0].path)));
-    REQUIRE(entries[0].width > 0 && entries[0].width < 240);
-    REQUIRE_EQ(entries[0].height, entries[0].width);
+    REQUIRE_EQ(entries[0].width, 240);
+    REQUIRE_EQ(entries[0].height, 240);
 
     // 同样内容的图再导一次（换个文件名）被 sha256 挡掉。
     const fs::path duplicate = workspace.file("另一张.png");
