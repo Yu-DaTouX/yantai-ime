@@ -258,6 +258,36 @@ TEST_CASE(sticker_import_copies_files_and_deduplicates)
     REQUIRE_EQ(library.ListByPack(first.pack_id, 10).size(), static_cast<size_t>(1));
 }
 
+// 分页取数：Page 的 offset 和 List 的整表顺序必须完全一致，否则面板翻到第二页会重复或丢图。
+TEST_CASE(sticker_page_and_count_follow_the_list_order)
+{
+    Workspace workspace("pages");
+    std::vector<fs::path> files;
+    for (int index = 0; index < 5; ++index)
+    {
+        const fs::path path = workspace.file("p" + std::to_string(index) + ".png");
+        WriteSyntheticPng(path, 40 + index, 40 + index, 0, 10, 200);
+        files.push_back(path);
+    }
+    stickers::StickerLibrary library;
+    REQUIRE(library.Open(workspace.root(), {}));
+    REQUIRE_EQ(library.ImportFiles(files, "分页").imported, 5);
+
+    const auto all = library.List(stickers::StickerLibrary::Filter::All, 100);
+    REQUIRE_EQ(all.size(), static_cast<size_t>(5));
+    REQUIRE_EQ(library.Count(stickers::StickerLibrary::Filter::All), static_cast<size_t>(5));
+
+    const auto page = library.Page(stickers::StickerLibrary::Filter::All, 0, 2, 2);
+    REQUIRE_EQ(page.size(), static_cast<size_t>(2));
+    REQUIRE_EQ(page[0].id, all[2].id);
+    REQUIRE_EQ(page[1].id, all[3].id);
+
+    // 越过末尾返回空，不会回绕。
+    REQUIRE(library.Page(stickers::StickerLibrary::Filter::All, 0, 5, 4).empty());
+    // 收藏筛选同样只数这个范围。
+    REQUIRE_EQ(library.Count(stickers::StickerLibrary::Filter::Favorites), static_cast<size_t>(0));
+}
+
 TEST_CASE(sticker_import_folder_creates_pack_named_after_directory)
 {
     Workspace workspace("folder");

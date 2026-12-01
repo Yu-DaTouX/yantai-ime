@@ -322,6 +322,8 @@ void CloseStickerPanel();
 void CommitStickerPanelItem(int index);
 // 面板打开时的按键。返回 true 表示这颗键归面板并已处理（调用方回 NavigationIgnored）。
 bool HandleStickerPanelKey(unsigned keycode, wchar_t wch);
+// 翻页（点击页码两侧箭头或滚轮）：+1 上一页，-1 下一页。
+void StepStickerPanelPage(int delta);
 // 快速回复：把当前首选候选命中的第一张表情直接上屏（记 pick、清空组合）。没有命中时什么都不做。
 void SendFirstStickerForCurrentCandidate();
 // 缩略图右键菜单：「这个词别再出这张」与收藏/取消收藏。菜单本身是 Direct2D 的 popup，

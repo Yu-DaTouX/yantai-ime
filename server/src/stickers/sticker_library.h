@@ -147,6 +147,11 @@ class StickerLibrary
     // ---- 表情 ----
     std::vector<Sticker> List(Filter filter, size_t limit) const;
     std::vector<Sticker> ListByPack(int64_t pack_id, size_t limit) const;
+    // 面板分页：按 List 同一套顺序取 [offset, offset+limit) 这一段。库有几万张时，
+    // 面板只按页取自己要看的那几张，不把整库复制一遍。pack_id 为 0 表示不限包。
+    std::vector<Sticker> Page(Filter filter, int64_t pack_id, size_t offset, size_t limit) const;
+    // 面板页码要用：这个范围里一共多少张。只数不复制。
+    size_t Count(Filter filter, int64_t pack_id = 0) const;
     bool Get(int64_t sticker_id, Sticker *sticker) const;
     bool SetFavorite(int64_t sticker_id, bool favorite);
     bool DeleteSticker(int64_t sticker_id);
@@ -181,6 +186,9 @@ class StickerLibrary
     static StickerLibrary &Shared();
 
   private:
+    // List / Page 共用的排序与筛选；调用方已持有 mutex_。
+    std::vector<size_t> OrderedIndicesLocked(Filter filter) const;
+    bool InFilter(const Sticker &sticker, Filter filter) const;
     struct UsageRow
     {
         int picks = 0;

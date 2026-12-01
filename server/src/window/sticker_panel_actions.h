@@ -16,9 +16,11 @@ void CommitStickerPanelItem(int index);
 // index 从 0 起，对应本页第几张。
 void BlockStickerPanelItem(int index);
 void ToggleStickerPanelFavorite(int index);
-// 分组切换：点击分组栏传分组序号（0 起），滚轮传 ±1。两者都会重建面板内容。
+// 分组切换：点击分组栏传分组序号（0 起），Ctrl+滚轮传 ±1。两者都会重建面板内容。
 void SwitchStickerPanelGroup(int group);
 void StepStickerPanelGroup(int delta);
+// 翻页：点击页码两侧的箭头或滚轮传 ±1。8 张一页，翻到底会钳住不绕回。
+void StepStickerPanelPage(int delta);
 // 候选窗隐藏/关闭时面板一起收起，并通知 TSF 恢复面板键本来的去向。
 void CloseStickerPanel();
 
@@ -31,6 +33,7 @@ enum class StickerPanelUiAction
     Favorite,
     SwitchGroup,
     StepGroup,
+    Page,
     Close,
 };
 void EnqueueStickerPanelUiAction(StickerPanelUiAction action, int arg = 0);

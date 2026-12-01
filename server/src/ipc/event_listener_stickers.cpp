@@ -29,7 +29,13 @@ using namespace event_listener_detail;
 
 namespace
 {
-constexpr size_t kStickerPanelFetchLimit = 64;
+// 面板内搜索一次取多少条结果（搜索结果按得分排序，本来就是有限的一小撮）。
+constexpr size_t kStickerPanelSearchLimit = 512;
+// 「相关度」「最近使用」这两路只影响前几页的顺序，取够八页就够用；后面的页全是「其余」。
+constexpr size_t kStickerPanelHeadLimit = 64;
+// 「其余」一次往后取多少张。库有几千上万张时，面板只按页取自己要看的那一段，
+// 不把整库复制一遍——否则开关一次面板就要拷几万张图记录，翻页会卡。
+constexpr size_t kStickerPanelRestChunk = 64;
 
 struct StickerPanelState
 {
@@ -40,7 +46,12 @@ struct StickerPanelState
     std::string search;
     std::string term;
     std::vector<stickers::PackCover> packs; // 已启用的包，按 sort
+    // items 只装浏览过的这一部分：「相关度」「最近使用」的头部 + 按页往后取的「其余」。
     std::vector<stickers::ScoredSticker> items;
+    std::unordered_set<int64_t> seen_ids;    // 已装进 items 的图，取「其余」时去重用
+    std::unordered_set<int64_t> blocked_ids; // 当前词下被「别再出这张」挡掉的图
+    size_t next_rest_offset = 0;             // 「其余」下一次从库里哪个位置往后取
+    size_t total = 0;                        // 当前分组一共多少张（含还没加载的），页码按它算
 };
 
 StickerPanelState g_panel;
@@ -64,7 +75,9 @@ int GroupCount()
 int PageCount()
 {
     const size_t pageSize = FanyImeIpc::kStickerPanelPageSize;
-    return static_cast<int>((g_panel.items.size() + pageSize - 1) / pageSize);
+    // 还没加载的页也要算进去：total 是库里当前分组的实际张数。
+    const size_t count = (std::max)(g_panel.items.size(), g_panel.total);
+    return count == 0 ? 0 : static_cast<int>((count + pageSize - 1) / pageSize);
 }
 
 // 当前页的第一张在 items 里的下标。
@@ -110,37 +123,78 @@ void LoadPanelGroups()
     g_panel.group = (std::min)((std::max)(g_panel.group, 0), count - 1);
 }
 
+// 把 items 补到当前页够用为止：只从库里取需要的那一段。
+void ExtendPanelItems()
+{
+    if (!g_panel.search.empty())
+        return;
+    if (g_panel.items.size() >= g_panel.total)
+        return;
+    const size_t need = (static_cast<size_t>(g_panel.page) + 1) * FanyImeIpc::kStickerPanelPageSize;
+    stickers::StickerLibrary &library = stickers::StickerLibrary::Shared();
+    const stickers::StickerPanelScope scope = CurrentScope();
+    const auto filter =
+        scope.favorites_only ? stickers::StickerLibrary::Filter::Favorites : stickers::StickerLibrary::Filter::All;
+    while (g_panel.items.size() < need && g_panel.next_rest_offset < g_panel.total)
+    {
+        std::vector<stickers::Sticker> chunk =
+            library.Page(filter, scope.pack_id, g_panel.next_rest_offset, kStickerPanelRestChunk);
+        if (chunk.empty())
+            break;
+        g_panel.next_rest_offset += chunk.size();
+        for (auto &sticker : chunk)
+        {
+            if (g_panel.blocked_ids.count(sticker.id) != 0)
+                continue;
+            if (!g_panel.seen_ids.insert(sticker.id).second)
+                continue;
+            stickers::ScoredSticker item;
+            item.sticker = std::move(sticker);
+            g_panel.items.push_back(std::move(item));
+        }
+    }
+}
+
 // 一页内容：相关度（Query 已按得分排好）→ 最近使用 → 其余，三路都只留当前分组里的图。
-// 面板内搜索时不看匹配词，直接按搜索得分排。
+// 前两路只取头部，剩下的按页从库里续；面板内搜索时不看匹配词，直接按搜索得分排。
 void LoadPanelItems()
 {
     g_panel.items.clear();
+    g_panel.seen_ids.clear();
+    g_panel.next_rest_offset = 0;
+    g_panel.total = 0;
     stickers::StickerLibrary &library = stickers::StickerLibrary::Shared();
     const stickers::StickerPanelScope scope = CurrentScope();
+    const std::vector<int64_t> blocked_ids = library.BlockedForTerm(g_panel.term);
+    g_panel.blocked_ids = std::unordered_set<int64_t>(blocked_ids.begin(), blocked_ids.end());
     if (!g_panel.search.empty())
     {
-        for (auto &item : library.Search(g_panel.search, kStickerPanelFetchLimit))
+        for (auto &item : library.Search(g_panel.search, kStickerPanelSearchLimit))
         {
-            if (stickers::InStickerPanelScope(scope, item.sticker))
-                g_panel.items.push_back(std::move(item));
+            if (!stickers::InStickerPanelScope(scope, item.sticker))
+                continue;
+            if (g_panel.blocked_ids.count(item.sticker.id) != 0)
+                continue;
+            if (!g_panel.seen_ids.insert(item.sticker.id).second)
+                continue;
+            g_panel.items.push_back(std::move(item));
         }
+        g_panel.total = g_panel.items.size();
     }
     else
     {
-        std::vector<stickers::ScoredSticker> ranked = library.Query(g_panel.term, kStickerPanelFetchLimit);
-        std::vector<stickers::ScoredSticker> recent = library.Recent(kStickerPanelFetchLimit);
-        std::vector<stickers::Sticker> rest;
-        if (scope.favorites_only)
-            rest = library.List(stickers::StickerLibrary::Filter::Favorites, kStickerPanelFetchLimit);
-        else if (scope.pack_id != 0)
-            rest = library.ListByPack(scope.pack_id, kStickerPanelFetchLimit);
-        else
-            rest = library.List(stickers::StickerLibrary::Filter::All, kStickerPanelFetchLimit);
-        const std::vector<int64_t> blocked_ids = library.BlockedForTerm(g_panel.term);
-        const std::unordered_set<int64_t> blocked(blocked_ids.begin(), blocked_ids.end());
-        g_panel.items = stickers::OrderStickerPanelItems(ranked, recent, rest, scope, blocked, kStickerPanelFetchLimit);
+        const std::vector<stickers::ScoredSticker> ranked = library.Query(g_panel.term, kStickerPanelHeadLimit);
+        const std::vector<stickers::ScoredSticker> recent = library.Recent(kStickerPanelHeadLimit);
+        g_panel.items =
+            stickers::OrderStickerPanelItems(ranked, recent, {}, scope, g_panel.blocked_ids, kStickerPanelHeadLimit);
+        for (const auto &item : g_panel.items)
+            g_panel.seen_ids.insert(item.sticker.id);
+        const auto filter =
+            scope.favorites_only ? stickers::StickerLibrary::Filter::Favorites : stickers::StickerLibrary::Filter::All;
+        g_panel.total = library.Count(filter, scope.pack_id);
     }
     g_panel.page = FanyImeIpc::ClampStickerPanelPage(g_panel.page, PageCount());
+    ExtendPanelItems();
 }
 
 void PushPanelView()
@@ -360,6 +414,8 @@ bool HandleStickerPanelKey(unsigned keycode, wchar_t wch)
     default:
         return false;
     }
+    // 翻到还没加载过的页时才真的去库里取，已经装好的页什么都不做。
+    ExtendPanelItems();
     PushPanelView();
     return true;
 }
@@ -415,5 +471,19 @@ void StepStickerPanelGroup(int delta)
         return;
     SwitchStickerPanelGroup(delta > 0 ? FanyImeIpc::PreviousStickerPanelGroup(g_panel.group, count)
                                       : FanyImeIpc::NextStickerPanelGroup(g_panel.group, count));
+}
+
+// 翻页：delta > 0 上一页，否则下一页；到头钳住，不绕回（跟键盘 ←/→ 一致）。
+void StepStickerPanelPage(int delta)
+{
+    if (!g_panel.active || delta == 0)
+        return;
+    const int page = FanyImeIpc::ClampStickerPanelPage(g_panel.page + (delta > 0 ? -1 : 1), PageCount());
+    if (page == g_panel.page)
+        return;
+    g_panel.page = page;
+    g_panel.selected = -1;
+    ExtendPanelItems();
+    PushPanelView();
 }
 } // namespace FanyNamedPipe

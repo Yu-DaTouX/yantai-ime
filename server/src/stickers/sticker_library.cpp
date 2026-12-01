@@ -1065,10 +1065,10 @@ bool StickerLibrary::RemoveTag(int64_t sticker_id, const std::string &text)
     return true;
 }
 
-std::vector<Sticker> StickerLibrary::List(Filter filter, size_t limit) const
+// 库里的排序：包 sort → 导入时间倒序 → id 倒序；Recent 先按最后使用时间。
+// List / Page 共用这一份，分页才和整表顺序完全一致。
+std::vector<size_t> StickerLibrary::OrderedIndicesLocked(Filter filter) const
 {
-    std::lock_guard lock(mutex_);
-    RefreshIndexIfChangedLocked();
     const auto pack_sort = [this](int64_t pack_id) {
         for (const auto &pack : packs_)
             if (pack.id == pack_id)
@@ -1092,6 +1092,23 @@ std::vector<Sticker> StickerLibrary::List(Filter filter, size_t limit) const
             return a.created_at > b.created_at;
         return a.id > b.id;
     });
+    return order;
+}
+
+bool StickerLibrary::InFilter(const Sticker &sticker, Filter filter) const
+{
+    if (filter == Filter::Favorites)
+        return sticker.favorite;
+    if (filter == Filter::Unconfirmed)
+        return std::any_of(sticker.tags.begin(), sticker.tags.end(), [](const Tag &tag) { return !tag.confirmed; });
+    return true;
+}
+
+std::vector<Sticker> StickerLibrary::List(Filter filter, size_t limit) const
+{
+    std::lock_guard lock(mutex_);
+    RefreshIndexIfChangedLocked();
+    const std::vector<size_t> order = OrderedIndicesLocked(filter);
 
     std::vector<Sticker> result;
     result.reserve(std::min(limit, stickers_.size()));
@@ -1100,14 +1117,55 @@ std::vector<Sticker> StickerLibrary::List(Filter filter, size_t limit) const
         if (result.size() >= limit)
             break;
         const Sticker &sticker = stickers_[index];
-        if (filter == Filter::Favorites && !sticker.favorite)
-            continue;
-        if (filter == Filter::Unconfirmed &&
-            std::none_of(sticker.tags.begin(), sticker.tags.end(), [](const Tag &tag) { return !tag.confirmed; }))
+        if (!InFilter(sticker, filter))
             continue;
         result.push_back(sticker);
     }
     return result;
+}
+
+std::vector<Sticker> StickerLibrary::Page(Filter filter, int64_t pack_id, size_t offset, size_t limit) const
+{
+    std::lock_guard lock(mutex_);
+    RefreshIndexIfChangedLocked();
+    std::vector<Sticker> result;
+    if (limit == 0)
+        return result;
+    const std::vector<size_t> order = OrderedIndicesLocked(filter);
+    result.reserve(std::min(limit, stickers_.size()));
+    size_t skipped = 0;
+    for (const size_t index : order)
+    {
+        const Sticker &sticker = stickers_[index];
+        if (pack_id != 0 && sticker.pack_id != pack_id)
+            continue;
+        if (!InFilter(sticker, filter))
+            continue;
+        if (skipped < offset)
+        {
+            ++skipped;
+            continue;
+        }
+        result.push_back(sticker);
+        if (result.size() >= limit)
+            break;
+    }
+    return result;
+}
+
+size_t StickerLibrary::Count(Filter filter, int64_t pack_id) const
+{
+    std::lock_guard lock(mutex_);
+    RefreshIndexIfChangedLocked();
+    size_t count = 0;
+    for (const auto &sticker : stickers_)
+    {
+        if (pack_id != 0 && sticker.pack_id != pack_id)
+            continue;
+        if (InFilter(sticker, filter))
+            ++count;
+    }
+    return count;
 }
 
 std::vector<Sticker> StickerLibrary::ListByPack(int64_t pack_id, size_t limit) const

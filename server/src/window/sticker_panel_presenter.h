@@ -10,6 +10,11 @@
 #include <vector>
 #include <windows.h>
 
+namespace msimeui
+{
+class DeviceResources;
+} // namespace msimeui
+
 namespace stickers
 {
 // 分组栏上的一格：全部 / 收藏画文字，包分组画首图（圆角方形）。
@@ -53,6 +58,8 @@ class StickerPanelPresenter
     int HitTestItem(POINT screen_point) const;
     // 分组栏上按下的是哪一格（0 起），不在分组栏上时返回 -1。
     int HitTestGroup(POINT screen_point) const;
+    // 页码两侧的箭头：上/下一页返回 -1 / +1，没点到（或只有一页）返回 0。
+    int HitTestPage(POINT screen_point) const;
     // 缩略图右键菜单（Direct2D）：贴点击处弹出，菜单项由宿主窗口过程转发给任务层。
     void ShowItemMenu(int index, POINT client_point);
     void Show(const stickers::StickerPanelView &view);
@@ -67,6 +74,8 @@ class StickerPanelPresenter
     StickerPanelPresenter &operator=(const StickerPanelPresenter &) = delete;
 
     void RebuildScene();
+    // 悬浮放大：直接画在场景之上，不进场景树（进树就得重建，鼠标一动就卡）。
+    void DrawHoverPreview(msimeui::DeviceResources &resources, float panelWidthDip, float panelHeightDip);
     void ApplyPalette();
     void PlaceAndShow();
     void CloseContextMenu(bool restore_host);

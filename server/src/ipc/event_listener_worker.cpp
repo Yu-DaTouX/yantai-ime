@@ -1738,6 +1738,9 @@ void RunStickerPanelUiAction(StickerPanelUiAction action, int arg)
     case StickerPanelUiAction::StepGroup:
         StepStickerPanelGroup(arg);
         break;
+    case StickerPanelUiAction::Page:
+        StepStickerPanelPage(arg);
+        break;
     case StickerPanelUiAction::Close:
         CloseStickerPanel();
         break;

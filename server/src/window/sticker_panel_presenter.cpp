@@ -38,6 +38,8 @@ constexpr float kGroupIconDip = 32.0f;
 constexpr float kGroupIconInsetDip = 2.0f;
 constexpr float kGroupIconRadiusDip = 7.0f;
 constexpr float kGroupTextChipWidthDip = 50.0f;
+// 文字胶囊与首图胶囊用同一套圆角：首图外面留 2 DIP 外圈，外层就是 7+2。两者同形才像一组。
+constexpr float kGroupChipRadiusDip = kGroupIconRadiusDip + kGroupIconInsetDip;
 constexpr float kGroupTextFontSize = 13.0f;
 // 分组栏与右侧「匹配词 页码」小字之间。
 constexpr float kGroupInfoGapDip = 10.0f;
@@ -45,15 +47,21 @@ constexpr float kInfoFontSize = 12.0f;
 constexpr float kInfoHeightDip = 18.0f;
 // 页码单独一块贴右端，匹配词放它左边，长词被省略时页码仍然看得见。
 constexpr float kPageWidthDip = 30.0f;
+// 页码两侧的翻页箭头：鼠标只能点到这里，不点就没法把 32 张翻完。
+constexpr float kPageArrowWidthDip = 16.0f;
 constexpr float kInfoGapDip = 6.0f;
 constexpr float kContentGapDip = 8.0f;
 constexpr float kCircleGapDip = 8.0f;
 // 圆形缩略图：一行八张时每张至少这么大，否则两行四张；再宽也封顶。
 constexpr float kMaxCircleDip = 64.0f;
 constexpr float kSingleRowMinCircleDip = 34.0f;
+// 悬浮时把那一张放大到这个倍数，盖在相邻格上面。64 DIP 的圆放到 140 DIP 左右，
+// 大约占满面板内容区的一半宽，够看清表情又不至于把整行都盖住。
+constexpr float kHoverPreviewScale = 2.2f;
 // 圆下方的编号底块，宽度和圆圈一样按 DIP 算，水平以圆心对齐。
 constexpr float kBadgeWidthDip = 18.0f;
 constexpr float kBadgeHeightDip = 15.0f;
+// 圆下方编号底块与圆间距。
 constexpr float kBadgeGapDip = 2.0f;
 constexpr float kNumberFontSize = 10.0f;
 constexpr float kHintHeightDip = 24.0f;
@@ -107,6 +115,14 @@ struct StickerPanelPresenter::Impl
         int index = 0;
     };
     std::vector<CellRect> cells;
+    // 翻页箭头在客户区里的位置（DIP）；只有多于一页时有效。
+    CellRect pagePrev;
+    CellRect pageNext;
+    bool hasPageArrows = false;
+    // 鼠标停在哪个缩略图上（进入将标号，-1 表示没有），只影响画法。
+    int hovered = -1;
+    // 悬浮放大用的那份 Image：挂在场景外面，Present 时单独画，所以不随悬停重建场景。
+    std::shared_ptr<msimeui::Image> hoverPreview;
     // 分组栏每一格在客户区里的位置（DIP），命中测试用。
     std::vector<CellRect> groupChips;
     bool paletteValid = false;
@@ -190,31 +206,61 @@ void StickerPanelPresenter::RebuildScene()
     auto content = std::make_shared<msimeui::OverlayPanel>();
     const float contentWidth = (std::max)(1.0f, static_cast<float>(impl_->widthDip) - kPanelPaddingDip * 2.0f);
 
-    // 分组栏右端的小字：页码贴右端，匹配词放它左边，都不单独占一行。
+    // 分组栏右端的小字：页码（带左右翻页箭头）贴右端，匹配词放它左边，都不单独占一行。
     const float infoTop = (kGroupBarHeightDip - kInfoHeightDip) * 0.5f;
     const float pageWidth = (std::min)(kPageWidthDip, contentWidth * 0.2f);
-    const std::wstring page = std::to_wstring(view.page) + L"/" + std::to_wstring((std::max)(1, view.page_count));
+    const int pageCount = (std::max)(1, view.page_count);
+    impl_->hasPageArrows = pageCount > 1;
+    const float pageBlockWidth = pageWidth + (impl_->hasPageArrows ? kPageArrowWidthDip * 2.0f : 0.0f);
+    const float pageLeft = contentWidth - pageBlockWidth;
+    // 翻页箭头：只有一页时不画也不可点。
+    const float arrowY = (kGroupBarHeightDip - kInfoHeightDip) * 0.5f;
+    if (impl_->hasPageArrows)
+    {
+        const auto arrow = [&](const wchar_t *glyph, float x) {
+            auto block = std::make_shared<msimeui::TextBlock>(glyph, kInfoFontSize, WithAlpha(impl_->text, 0.55f));
+            block->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+            block->SetTextLayoutPadding(msimeui::Thickness{0.0f, 0.0f, 0.0f, 0.0f});
+            block->SetWidth(kPageArrowWidthDip);
+            block->SetHeight(kInfoHeightDip);
+            content->AddChildAt(block, x, arrowY);
+        };
+        arrow(L"‹", pageLeft);
+        arrow(L"›", contentWidth - kPageArrowWidthDip);
+        const float cellY = arrowY + kPanelPaddingDip;
+        impl_->pagePrev = {pageLeft + kPanelPaddingDip, cellY, kPageArrowWidthDip, kInfoHeightDip, 0};
+        impl_->pageNext = {contentWidth - kPageArrowWidthDip + kPanelPaddingDip, cellY, kPageArrowWidthDip,
+                           kInfoHeightDip, 0};
+    }
+    else
+    {
+        impl_->pagePrev = {};
+        impl_->pageNext = {};
+    }
+    const std::wstring page = std::to_wstring(view.page) + L"/" + std::to_wstring(pageCount);
     auto pageBlock = std::make_shared<msimeui::TextBlock>(page, kInfoFontSize, WithAlpha(impl_->text, 0.55f));
     pageBlock->SetEllipsisEnabled(true);
-    pageBlock->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+    // 居中而不是右对齐：右对齐会让数字贴着右箭头，左边空出一大块。
+    pageBlock->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
     pageBlock->SetTextLayoutPadding(msimeui::Thickness{0.0f, 0.0f, 0.0f, 0.0f});
     pageBlock->SetWidth(pageWidth);
     pageBlock->SetHeight(kInfoHeightDip);
-    content->AddChildAt(pageBlock, contentWidth - pageWidth, infoTop);
+    content->AddChildAt(pageBlock, contentWidth - pageWidth - (impl_->hasPageArrows ? kPageArrowWidthDip : 0.0f),
+                        infoTop);
     float termWidth = 0.0f;
     if (!view.term.empty())
     {
         // 长词只吃分组栏剩下的部分，截断在词尾，页码不受影响。
-        termWidth = InfoTextWidth(view.term, contentWidth * 0.45f - pageWidth - kInfoGapDip);
+        termWidth = InfoTextWidth(view.term, contentWidth * 0.45f - pageBlockWidth - kInfoGapDip);
         auto termBlock = std::make_shared<msimeui::TextBlock>(view.term, kInfoFontSize, WithAlpha(impl_->text, 0.55f));
         termBlock->SetEllipsisEnabled(true);
         termBlock->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
         termBlock->SetTextLayoutPadding(msimeui::Thickness{0.0f, 0.0f, 0.0f, 0.0f});
         termBlock->SetWidth(termWidth);
         termBlock->SetHeight(kInfoHeightDip);
-        content->AddChildAt(termBlock, contentWidth - pageWidth - kInfoGapDip - termWidth, infoTop);
+        content->AddChildAt(termBlock, contentWidth - pageBlockWidth - kInfoGapDip - termWidth, infoTop);
     }
-    const float infoWidth = pageWidth + (termWidth > 0.0f ? kInfoGapDip + termWidth : 0.0f);
+    const float infoWidth = pageBlockWidth + (termWidth > 0.0f ? kInfoGapDip + termWidth : 0.0f);
 
     // 分组栏：全部 / 收藏画文字胶囊，包画首图（圆角方形）；放不下时只留当前分组周围的一段。
     impl_->groupChips.clear();
@@ -235,7 +281,7 @@ void StickerPanelPresenter::RebuildScene()
         msimeui::Brush chipBrush{};
         chipBrush.fill = current ? impl_->highlight : WithAlpha(impl_->text, 0.04f);
         chipBrush.strokeWidth = 0.0f;
-        chipBrush.radiusX = icon ? kGroupIconRadiusDip + kGroupIconInsetDip : chipWidth * 0.5f;
+        chipBrush.radiusX = kGroupChipRadiusDip;
         chipBrush.radiusY = chipBrush.radiusX;
         auto chip = std::make_shared<msimeui::Border>(chipBrush);
         chip->SetWidth(chipWidth);
@@ -465,19 +511,66 @@ void StickerPanelPresenter::Present()
         return;
     ID2D1RenderTarget *target = resources.GetRenderTarget();
     target->Clear(D2D1::ColorF(0, 0.0f));
+    const float dpi = impl_->window->GetDpi();
+    const float widthDip = msimeui::PixelsToDips(static_cast<float>(width), dpi);
+    const float heightDip = msimeui::PixelsToDips(static_cast<float>(height), dpi);
     if (msimeui::Scene *scene = impl_->window->GetScene())
     {
-        const float dpi = impl_->window->GetDpi();
-        scene->EnsureLayout({msimeui::PixelsToDips(static_cast<float>(width), dpi),
-                             msimeui::PixelsToDips(static_cast<float>(height), dpi)});
+        scene->EnsureLayout({widthDip, heightDip});
         scene->Render(resources);
     }
+    // 悬浮放大画在场景之上：不进场景树，悬停就不用重建布局。
+    DrawHoverPreview(resources, widthDip, heightDip);
     if (resources.EndDraw() == D2DERR_RECREATE_TARGET)
     {
         resources.DiscardTarget();
         return;
     }
     resources.Present();
+}
+
+void StickerPanelPresenter::DrawHoverPreview(msimeui::DeviceResources &resources, float panelWidthDip,
+                                             float panelHeightDip)
+{
+    if (impl_->hovered < 0 || impl_->hovered >= static_cast<int>(impl_->cells.size()) ||
+        impl_->hovered >= static_cast<int>(impl_->view.entries.size()))
+        return;
+    const Impl::CellRect &cell = impl_->cells[static_cast<size_t>(impl_->hovered)];
+    // 面板放不下就按面板尺寸封顶（单行面板的高度刚好卡在这一档）。
+    const float big = (std::min)(cell.width * kHoverPreviewScale, (std::min)(panelWidthDip, panelHeightDip));
+    if (big <= 0.0f)
+        return;
+    // 贴边时把放大的圆往里推，别让面板窗口裁掉半边。
+    const float left = (std::min)((std::max)(cell.x + (cell.width - big) * 0.5f, 0.0f), panelWidthDip - big);
+    const float top = (std::min)((std::max)(cell.y + (cell.width - big) * 0.5f, 0.0f), panelHeightDip - big);
+    ID2D1RenderTarget *target = resources.GetRenderTarget();
+    if (target == nullptr)
+        return;
+
+    const D2D1_POINT_2F center = D2D1::Point2F(left + big * 0.5f, top + big * 0.5f);
+    // 先垫一圈面板底色，图与图之间才有边界，不会和邻居糊成一团。
+    if (ID2D1SolidColorBrush *fill = resources.GetSolidColorBrush(impl_->surface))
+        target->FillEllipse(D2D1::Ellipse(center, big * 0.5f, big * 0.5f), fill);
+
+    const std::wstring &path = impl_->view.entries[static_cast<size_t>(impl_->hovered)].path;
+    if (!impl_->hoverPreview)
+    {
+        impl_->hoverPreview = std::make_shared<msimeui::Image>(path);
+        impl_->hoverPreview->SetStretch(msimeui::ImageStretch::UniformToFill);
+        impl_->hoverPreview->SetClipShape(msimeui::ImageClipShape::Circle);
+    }
+    else
+    {
+        impl_->hoverPreview->SetSource(path);
+    }
+    impl_->hoverPreview->SetWidth(big);
+    impl_->hoverPreview->SetHeight(big);
+    impl_->hoverPreview->Measure({big, big});
+    impl_->hoverPreview->Arrange({left, top, big, big});
+    impl_->hoverPreview->Render(resources);
+
+    if (ID2D1SolidColorBrush *ring = resources.GetSolidColorBrush(impl_->border))
+        target->DrawEllipse(D2D1::Ellipse(center, big * 0.5f, big * 0.5f), ring, 1.0f);
 }
 
 int StickerPanelPresenter::HitTestItem(POINT screen_point) const
@@ -508,6 +601,23 @@ int StickerPanelPresenter::HitTestGroup(POINT screen_point) const
             return chip.index;
     }
     return -1;
+}
+
+int StickerPanelPresenter::HitTestPage(POINT screen_point) const
+{
+    if (!visible_ || !hwnd_ || !impl_->window || !impl_->hasPageArrows)
+        return 0;
+    POINT client = screen_point;
+    ScreenToClient(hwnd_, &client);
+    const msimeui::PointF dip = impl_->window->ClientPixelsToDips(client);
+    const auto hits = [&dip](const Impl::CellRect &rect) {
+        return dip.x >= rect.x && dip.x <= rect.x + rect.width && dip.y >= rect.y && dip.y <= rect.y + rect.height;
+    };
+    if (hits(impl_->pagePrev))
+        return -1;
+    if (hits(impl_->pageNext))
+        return 1;
+    return 0;
 }
 
 void StickerPanelPresenter::ShowItemMenu(int index, POINT client_point)
@@ -639,13 +749,31 @@ bool StickerPanelPresenter::HandleMessage(UINT message, WPARAM wParam, LPARAM lP
             PlaceAndShow();
         }
         return true;
-    case WM_MOUSEMOVE:
-        // 菜单打开时鼠标消息归菜单，否则面板的点击是直接交给任务层处理的（见窗口过程）。
-        if (!impl_->contextMenuOpen)
-            return false;
-        impl_->window->DispatchImportedMessage(message, wParam, lParam);
-        Present();
+    case WM_MOUSEMOVE: {
+        // 菜单打开时鼠标消息归菜单；否则只更新悬浮放大，点击仍然交给任务层（见窗口过程）。
+        if (impl_->contextMenuOpen)
+        {
+            impl_->window->DispatchImportedMessage(message, wParam, lParam);
+            Present();
+            return true;
+        }
+        POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        ClientToScreen(hwnd_, &point);
+        // 鼠标真的停在面板上才要 WM_MOUSELEAVE，收到后把放大收回去。
+        TRACKMOUSEEVENT track{};
+        track.cbSize = sizeof(track);
+        track.dwFlags = TME_LEAVE;
+        track.hwndTrack = hwnd_;
+        TrackMouseEvent(&track);
+        const int hovered = HitTestItem(point);
+        if (hovered != impl_->hovered)
+        {
+            // 只换叠加层，不重建场景：重建要重新量排几十个控件，鼠标每跨一格就卡一下。
+            impl_->hovered = hovered;
+            Present();
+        }
         return true;
+    }
     case WM_LBUTTONDOWN:
         if (!impl_->contextMenuOpen)
             return false;
@@ -668,10 +796,17 @@ bool StickerPanelPresenter::HandleMessage(UINT message, WPARAM wParam, LPARAM lP
         Present();
         return true;
     case WM_MOUSELEAVE:
-        if (!impl_->contextMenuOpen)
-            return false;
-        impl_->window->DispatchImportedMessage(message, wParam, lParam);
-        Present();
+        if (impl_->contextMenuOpen)
+        {
+            impl_->window->DispatchImportedMessage(message, wParam, lParam);
+            Present();
+            return true;
+        }
+        if (impl_->hovered >= 0)
+        {
+            impl_->hovered = -1;
+            Present();
+        }
         return true;
     case WM_MOUSEWHEEL:
     case WM_MOUSEHWHEEL:
