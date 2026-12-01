@@ -1,4 +1,4 @@
-// 表情包配置：总开关、上屏后恢复剪贴板、自动打标签接口，以及面板 / 快速回复快捷键。
+// 表情包配置：总开关、上屏后恢复剪贴板、铸币大头模式、自动打标签接口，以及面板 / 快速回复快捷键。
 #include "config/ime_config_internal.h"
 #include "engine/contracts/input_state_shortcuts.h"
 #include "engine/contracts/key_chord.h"
@@ -29,6 +29,19 @@ bool SetConfiguredStickerRestoreClipboard(bool enabled)
     if (!WriteConfiguredValue("stickers", "restore_clipboard", enabled ? "true" : "false"))
         return false;
     g_sticker_restore_clipboard = enabled;
+    return true;
+}
+
+bool GetConfiguredStickerBigHeadMode()
+{
+    return g_sticker_big_head_mode;
+}
+
+bool SetConfiguredStickerBigHeadMode(bool enabled)
+{
+    if (!WriteConfiguredValue("stickers", "big_head_mode", enabled ? "true" : "false"))
+        return false;
+    g_sticker_big_head_mode = enabled;
     return true;
 }
 

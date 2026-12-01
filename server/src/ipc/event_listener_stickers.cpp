@@ -5,6 +5,7 @@
 #include <Windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <unordered_set>
@@ -17,9 +18,11 @@
 #include "ipc/sticker_panel_key_policy.h"
 #include "stickers/sticker_library.h"
 #include "stickers/sticker_panel_order.h"
+#include "stickers/sticker_paste.h"
 #include "stickers/sticker_paste_tsf.h"
 #include "engine/core/data_path.h"
 #include "utils/common_utils.h"
+#include "utils/window_utils.h"
 #include "window/sticker_panel_presenter.h"
 
 using namespace event_listener_detail;
@@ -41,6 +44,16 @@ struct StickerPanelState
 };
 
 StickerPanelState g_panel;
+
+// 上屏尺寸上限（像素）：铸币大头模式按原图像素，否则缩到表情大小，再按目标窗口的 DPI 换算。
+// 0 表示不缩。
+int StickerPasteMaxPixels()
+{
+    if (GetConfiguredStickerBigHeadMode())
+        return 0;
+    const FLOAT scale = GetForegroundWindowScale();
+    return static_cast<int>(std::lround(static_cast<FLOAT>(stickers::kStickerPasteMaxDip) * scale));
+}
 
 // 分组栏的格数：全部、收藏，再加每个已启用的包。
 int GroupCount()
@@ -224,7 +237,7 @@ void CommitStickerPanelItem(int index)
     ClearState();
     // 必须在 Server 的窗口线程（任务线程就是）上调用：剪贴板绑定调用线程。
     (void)stickers::PasteSticker(metasequoia::path_from_utf8(sticker.path.c_str()),
-                                 GetConfiguredStickerRestoreClipboard());
+                                 GetConfiguredStickerRestoreClipboard(), StickerPasteMaxPixels());
 }
 
 // 快速回复：和面板里按 1 一样，取相关度第一张记一次使用、清空组合，再让 TSF 发 Ctrl+V。
@@ -251,7 +264,7 @@ void SendFirstStickerForCurrentCandidate()
     ClearState();
     // 必须在 Server 的窗口线程（任务线程就是）上调用：剪贴板绑定调用线程。
     (void)stickers::PasteSticker(metasequoia::path_from_utf8(sticker.path.c_str()),
-                                 GetConfiguredStickerRestoreClipboard());
+                                 GetConfiguredStickerRestoreClipboard(), StickerPasteMaxPixels());
 }
 
 void CloseStickerPanel()

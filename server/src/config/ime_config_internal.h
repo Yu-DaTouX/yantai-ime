@@ -159,6 +159,8 @@ extern std::string g_english_senses_binding;
 // 空串表示未绑定。
 extern bool g_stickers_enabled;
 extern bool g_sticker_restore_clipboard;
+// 铸币大头模式：上屏按原图像素写剪贴板；关掉时缩到表情大小。
+extern bool g_sticker_big_head_mode;
 extern std::string g_sticker_auto_tag_endpoint;
 extern std::string g_sticker_auto_tag_model;
 extern int g_english_mixed_input_min_chars;

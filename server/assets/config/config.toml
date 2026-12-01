@@ -380,6 +380,8 @@ v_mode = true # V 模式：V 后接数字转中文（V123 → 一百二十三，
 enabled = true
 # 上屏后恢复原来的剪贴板内容（默认开）
 restore_clipboard = true
+# 铸币大头模式：按原图像素贴出去（默认关，缩到表情大小，不撑开聊天窗口）
+big_head_mode = false
 # 自动打标签的 OpenAI 兼容接口，如 http://127.0.0.1:8080/v1（本地 llama-server）或云端；空表示关闭
 # API Key 不写在这个文件里，存在 Windows 凭据管理器（目标名 MetasequoiaIme/stickers-auto-tag）
 auto_tag_endpoint = ""

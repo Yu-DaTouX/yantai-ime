@@ -28,6 +28,10 @@ inline constexpr UINT_PTR kClipboardRestoreTimerId = 18;
 // OpenClipboard 被别的进程占着时重试，总共不超过这个次数（每次间隔 5 ms）。
 inline constexpr int kOpenClipboardAttempts = 10;
 
+// 写进剪贴板时最长边的上限，单位 DIP：聊天里的表情大约就是这个尺寸，再大就成图片、会把气泡撑开，
+// 再小则细节糊成一团（96 DIP 实测看不清）。调用方按当前窗口 DPI 换成像素（见 event_listener_stickers.cpp）。
+inline constexpr int kStickerPasteMaxDip = 128;
+
 // 备份里的一种格式：注册格式的编号和它的原始字节。
 struct ClipboardFormatData
 {
@@ -63,8 +67,12 @@ bool RestoreClipboard(const ClipboardSnapshot &snapshot, DWORD expected_sequence
 // 让 Windows 剪贴板历史不记录这一次。writable_sequence 收到写入完成后的剪贴板序号，恢复时用它
 // 判断剪贴板有没有被别人动过。
 //
+// max_pixels 是上屏的最长边像素上限：<= 0 按原图像素写（铸币大头模式）；否则把图缩到上限以内
+// （不放大），三种格式都用缩放后的同一张图 —— CF_HDROP 因此指向一份临时 PNG，否则认文件的应用
+// 会拿回原尺寸的原图。动图不缩：重编码成单帧会丢动画，宁可按原文件写。
+//
 // 源文件不是 PNG 时（JPEG、GIF、WebP…）用 WIC 转码出 PNG 字节和 DIB。
-bool WriteStickerImage(const std::filesystem::path &image, DWORD &written_sequence);
+bool WriteStickerImage(const std::filesystem::path &image, DWORD &written_sequence, int max_pixels);
 
 // 安排 kClipboardRestoreDelayMs 之后在窗口线程上恢复 snapshot。图片写入的序号由 expected_sequence
 // 带进来，恢复时比对。::global_hwnd 不存在时什么也不做（此时也没有窗口线程可回）。

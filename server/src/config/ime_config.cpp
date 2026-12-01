@@ -100,6 +100,8 @@ std::string g_english_senses_binding = "Ctrl+Shift+Enter";
 // [stickers] 段出厂全开；表情面板默认 Ctrl+Shift+B（设计稿第 8 节）。
 bool g_stickers_enabled = true;
 bool g_sticker_restore_clipboard = true;
+// 默认关：贴出去的是缩到表情大小的图，否则 370×320 的 @2x 素材会把聊天气泡撑开。
+bool g_sticker_big_head_mode = false;
 std::string g_sticker_auto_tag_endpoint;
 std::string g_sticker_auto_tag_model;
 int g_english_mixed_input_min_chars = kEnglishMixedInputMinCharsDefault;
@@ -416,6 +418,7 @@ bool LoadImeConfig()
         g_floating_toolbar_items.stickers = tbl["general"]["floating_toolbar_stickers"].value_or(true);
         g_stickers_enabled = tbl["stickers"]["enabled"].value_or(true);
         g_sticker_restore_clipboard = tbl["stickers"]["restore_clipboard"].value_or(true);
+        g_sticker_big_head_mode = tbl["stickers"]["big_head_mode"].value_or(false);
         g_sticker_auto_tag_endpoint = tbl["stickers"]["auto_tag_endpoint"].value_or(std::string());
         g_sticker_auto_tag_model = tbl["stickers"]["auto_tag_model"].value_or(std::string());
         {

@@ -5,7 +5,7 @@
 
 namespace stickers
 {
-bool PasteSticker(const std::filesystem::path &image, bool restore_clipboard)
+bool PasteSticker(const std::filesystem::path &image, bool restore_clipboard, int max_pixels)
 {
     // 先备份再写入。备份失败（剪贴板被别的进程长时间占着）不影响上屏：只是之后没有东西可恢复，
     // 用户的旧剪贴板内容会丢，这比粘贴不出图片好接受。
@@ -14,7 +14,7 @@ bool PasteSticker(const std::filesystem::path &image, bool restore_clipboard)
         CaptureClipboard(snapshot);
 
     DWORD written_sequence = 0;
-    if (!WriteStickerImage(image, written_sequence))
+    if (!WriteStickerImage(image, written_sequence, max_pixels))
         return false;
     // 这张图是用户刚选的表情，记进本进程的剪贴板历史没有意义。
     IgnoreSequenceInClipboardHistory(written_sequence);

@@ -7,8 +7,9 @@
 namespace stickers
 {
 // 把图片写进剪贴板，然后请活动 TSF 客户端执行粘贴。restore_clipboard 为真时约 500 ms 后恢复原剪贴板；
-// 为假时图片留在剪贴板里（宿主不支持粘贴图片的场景，用户可以自己 Ctrl+V）。
+// 为假时图片留在剪贴板里（宿主不支持粘贴图片的场景，用户可以自己 Ctrl+V）。max_pixels 是上屏的最长边
+// 像素上限，<= 0 按原图写（铸币大头模式），见 sticker_paste.h 的 kStickerPasteMaxDip。
 //
 // 必须在 Server 的窗口线程上调用：OpenClipboard 绑定调用线程，延迟恢复也要回到同一个消息循环。
-bool PasteSticker(const std::filesystem::path &image, bool restore_clipboard);
+bool PasteSticker(const std::filesystem::path &image, bool restore_clipboard, int max_pixels);
 } // namespace stickers

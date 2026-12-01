@@ -313,6 +313,8 @@ TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
         // 候选窗角标已去掉，模板里不再有这个键（升级时会把旧值丢掉）。
         REQUIRE(!parsed["stickers"]["candidate_hint"]);
         REQUIRE(parsed["stickers"]["restore_clipboard"].value_or(false));
+        // 铸币大头模式必须在模板里，否则用户打开的开关会在升级时被丢掉。
+        REQUIRE(!parsed["stickers"]["big_head_mode"].value_or(true));
         REQUIRE_EQ(parsed["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Shift+KeyB"));
         REQUIRE_EQ(parsed["keybindings"]["sticker_quick_send"].value_or(std::string()), std::string("Ctrl+Shift+KeyQ"));
         REQUIRE(parsed["general"]["floating_toolbar_stickers"].value_or(false));
@@ -326,6 +328,7 @@ TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
         REQUIRE(upgraded["stickers"]["enabled"].value_or(false));
         REQUIRE(!upgraded["stickers"]["candidate_hint"]);
         REQUIRE(upgraded["stickers"]["restore_clipboard"].value_or(false));
+        REQUIRE(!upgraded["stickers"]["big_head_mode"].value_or(true));
         REQUIRE(upgraded["general"]["floating_toolbar_stickers"].value_or(false));
         REQUIRE_EQ(upgraded["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Shift+KeyB"));
         REQUIRE_EQ(upgraded["keybindings"]["sticker_quick_send"].value_or(std::string()),
@@ -336,6 +339,7 @@ TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
     const std::string configured =
         legacy + "floating_toolbar_stickers = false\n"
                  "[stickers]\nenabled = false\ncandidate_hint = false\nrestore_clipboard = false\n"
+                 "big_head_mode = true\n"
                  "[keybindings]\nsticker_panel = \"Ctrl+Alt+KeyS\"\nsticker_quick_send = \"Ctrl+Alt+KeyK\"\n";
     for (const auto &baseline : {std::string(), legacy, installed})
     {
@@ -343,6 +347,7 @@ TEST_CASE(shipped_sticker_settings_survive_template_upgrade)
         REQUIRE(!merged["stickers"]["enabled"].value_or(true));
         REQUIRE(!merged["stickers"]["candidate_hint"]);
         REQUIRE(!merged["stickers"]["restore_clipboard"].value_or(true));
+        REQUIRE(merged["stickers"]["big_head_mode"].value_or(false));
         REQUIRE(!merged["general"]["floating_toolbar_stickers"].value_or(true));
         REQUIRE_EQ(merged["keybindings"]["sticker_panel"].value_or(std::string()), std::string("Ctrl+Alt+KeyS"));
         REQUIRE_EQ(merged["keybindings"]["sticker_quick_send"].value_or(std::string()), std::string("Ctrl+Alt+KeyK"));

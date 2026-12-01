@@ -1146,6 +1146,8 @@ VisualPtr BuildStickersPage(PageContext &context)
     switches->Add(std::make_shared<Divider>(Divider::Kind::Option));
     switches->Add(padded(MakeRow(L"上屏后恢复剪贴板", L"粘贴表情后还原原来的剪贴板内容",
                                  BindToggle(context, "stickers.restore_clipboard"))));
+    switches->Add(padded(MakeRow(L"铸币大头模式", L"按原图像素贴出去；关掉时缩到表情大小，不撑开聊天气泡",
+                                 BindToggle(context, "stickers.big_head_mode"))));
 
     page.AddSection(switches);
 

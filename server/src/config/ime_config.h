@@ -198,6 +198,9 @@ bool GetConfiguredStickersEnabled();
 bool SetConfiguredStickersEnabled(bool enabled);
 bool GetConfiguredStickerRestoreClipboard();
 bool SetConfiguredStickerRestoreClipboard(bool enabled);
+// 铸币大头模式：为真时表情按原图像素贴出去，为假时缩到表情大小（见 stickers::kStickerPasteMaxDip）。
+bool GetConfiguredStickerBigHeadMode();
+bool SetConfiguredStickerBigHeadMode(bool enabled);
 // 自动打标签的 OpenAI 兼容接口（[stickers] auto_tag_endpoint / auto_tag_model）。地址为空表示关闭；
 // API Key 不在这里，存 Windows 凭据管理器。
 const std::string &GetConfiguredStickerAutoTagEndpoint();

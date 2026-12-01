@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -148,8 +150,12 @@ bool EndsWithPng(const std::filesystem::path &path)
 }
 
 // 用 WIC 解码出 32 位 BGRA 像素，GitHub 的 JPEG/GIF/WebP 源都走这里。
-bool DecodeToBgra(const std::filesystem::path &path, std::vector<std::uint8_t> &bgra, UINT &width, UINT &height)
+// max_pixels 是长边像素上限（<= 0 不缩）；动图不缩，缩了只剩首帧会丢动画。
+// 真的缩过时把 scaled 置为 true，调用方据此决定 PNG 和 CF_HDROP 怎么走。
+bool DecodeToBgra(const std::filesystem::path &path, std::vector<std::uint8_t> &bgra, UINT &width, UINT &height,
+                  int max_pixels, bool &scaled)
 {
+    scaled = false;
     ComPtr<IWICImagingFactory> factory;
     if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                                 IID_PPV_ARGS(factory.GetAddressOf()))))
@@ -159,36 +165,63 @@ bool DecodeToBgra(const std::filesystem::path &path, std::vector<std::uint8_t> &
     if (FAILED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand,
                                                   decoder.GetAddressOf())))
         return false;
+    UINT frames = 0;
+    if (FAILED(decoder->GetFrameCount(&frames)))
+        return false;
+    if (frames > 1)
+        max_pixels = 0;
     ComPtr<IWICBitmapFrameDecode> frame;
     if (FAILED(decoder->GetFrame(0, frame.GetAddressOf())))
         return false;
-    ComPtr<IWICFormatConverter> converter;
-    if (FAILED(factory->CreateFormatConverter(converter.GetAddressOf())))
-        return false;
-    if (FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, nullptr, 0.0,
-                                     WICBitmapPaletteTypeCustom)))
-        return false;
-
     UINT frameWidth = 0;
     UINT frameHeight = 0;
-    if (FAILED(converter->GetSize(&frameWidth, &frameHeight)) || frameWidth == 0 || frameHeight == 0)
+    if (FAILED(frame->GetSize(&frameWidth, &frameHeight)) || frameWidth == 0 || frameHeight == 0)
         return false;
+
+    const UINT longest = (std::max)(frameWidth, frameHeight);
+    const bool needs_scale = max_pixels > 0 && longest > static_cast<UINT>(max_pixels);
+    // 缩放时按预乘 alpha 解：直接插值非预乘的 32bppBGRA 会把透明像素里的黑色一起混进边缘，
+    // 缩小后线条发灰、发脏。缩完再转回非预乘给 PNG / DIB。
+    ComPtr<IWICFormatConverter> converter;
+    if (FAILED(factory->CreateFormatConverter(converter.GetAddressOf())) ||
+        FAILED(converter->Initialize(frame.Get(),
+                                     needs_scale ? GUID_WICPixelFormat32bppPBGRA : GUID_WICPixelFormat32bppBGRA,
+                                     WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom)))
+        return false;
+
+    ComPtr<IWICBitmapSource> source = converter;
+    ComPtr<IWICBitmapScaler> scaler;
+    ComPtr<IWICFormatConverter> straight;
+    if (needs_scale)
+    {
+        const double ratio = static_cast<double>(max_pixels) / static_cast<double>(longest);
+        const UINT targetWidth = (std::max)(1u, static_cast<UINT>(std::lround(frameWidth * ratio)));
+        const UINT targetHeight = (std::max)(1u, static_cast<UINT>(std::lround(frameHeight * ratio)));
+        if (FAILED(factory->CreateBitmapScaler(scaler.GetAddressOf())) ||
+            FAILED(scaler->Initialize(converter.Get(), targetWidth, targetHeight, WICBitmapInterpolationModeFant)))
+            return false;
+        if (FAILED(factory->CreateFormatConverter(straight.GetAddressOf())) ||
+            FAILED(straight->Initialize(scaler.Get(), GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, nullptr,
+                                        0.0, WICBitmapPaletteTypeCustom)))
+            return false;
+        source = straight;
+        frameWidth = targetWidth;
+        frameHeight = targetHeight;
+        scaled = true;
+    }
+
     const SIZE_T stride = static_cast<SIZE_T>(frameWidth) * 4;
     bgra.resize(stride * frameHeight);
-    if (FAILED(converter->CopyPixels(nullptr, static_cast<UINT>(stride), static_cast<UINT>(bgra.size()), bgra.data())))
+    if (FAILED(source->CopyPixels(nullptr, static_cast<UINT>(stride), static_cast<UINT>(bgra.size()), bgra.data())))
         return false;
     width = frameWidth;
     height = frameHeight;
     return true;
 }
 
-// 非 PNG 源转成 PNG 字节。PNG 源直接读文件，省一次重编码，字节也与原文件逐位相同。
-bool BuildPngBytes(const std::filesystem::path &path, const std::vector<std::uint8_t> &bgra, UINT width, UINT height,
-                   std::vector<std::uint8_t> &png)
+// BGRA 像素编码成 PNG 字节（非 PNG 源、以及缩放过的图都走这里）。
+bool EncodePngBytes(const std::vector<std::uint8_t> &bgra, UINT width, UINT height, std::vector<std::uint8_t> &png)
 {
-    if (EndsWithPng(path) && ReadWholeFile(path, png))
-        return true;
-
     ComPtr<IWICImagingFactory> factory;
     if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                                 IID_PPV_ARGS(factory.GetAddressOf()))))
@@ -202,12 +235,17 @@ bool BuildPngBytes(const std::filesystem::path &path, const std::vector<std::uin
         return false;
     ComPtr<IWICBitmapFrameEncode> frame;
     if (FAILED(encoder->CreateNewFrame(frame.GetAddressOf(), nullptr)) || FAILED(frame->Initialize(nullptr)) ||
-        FAILED(frame->SetSize(width, height)) ||
-        FAILED(frame->SetPixelFormat(const_cast<WICPixelFormatGUID *>(&GUID_WICPixelFormat32bppBGRA))))
+        FAILED(frame->SetSize(width, height)))
+        return false;
+    // SetPixelFormat 是 in/out：编码器会把实际用的格式写回来。传 &GUID_WICPixelFormat32bppBGRA
+    // （只读数据）会在写回时访问违例，所以必须过一份自己的变量。
+    WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+    if (FAILED(frame->SetPixelFormat(&format)) || IsEqualGUID(format, GUID_WICPixelFormat32bppBGRA) == FALSE)
         return false;
     const UINT stride = width * 4;
-    if (FAILED(frame->WritePixels(height, stride, static_cast<UINT>(bgra.size()), const_cast<BYTE *>(bgra.data()))) ||
-        FAILED(frame->Commit()) || FAILED(encoder->Commit()))
+    if (FAILED(frame->WritePixels(height, stride, static_cast<UINT>(bgra.size()), const_cast<BYTE *>(bgra.data()))))
+        return false;
+    if (FAILED(frame->Commit()) || FAILED(encoder->Commit()))
         return false;
 
     HGLOBAL memory = nullptr;
@@ -223,6 +261,48 @@ bool BuildPngBytes(const std::filesystem::path &path, const std::vector<std::uin
     png.assign(static_cast<const std::uint8_t *>(bytes), static_cast<const std::uint8_t *>(bytes) + size);
     GlobalUnlock(memory);
     return true;
+}
+
+// 交给剪贴板的 PNG 字节：PNG 源直接读文件，省一次重编码，字节也与原文件逐位相同。
+bool BuildPngBytes(const std::filesystem::path &path, const std::vector<std::uint8_t> &bgra, UINT width, UINT height,
+                   std::vector<std::uint8_t> &png)
+{
+    return (EndsWithPng(path) && ReadWholeFile(path, png)) || EncodePngBytes(bgra, width, height, png);
+}
+
+// 缩小后的图要落成一份临时文件当 CF_HDROP 的载荷：认文件的应用（QQ、微信）拿到的就是缩过的图，
+// 而不是包目录里那张原图。文件名取 PNG 字节的摘要，同一张图重复粘贴写到同一个文件，
+// 不同的图不会互相覆盖（剪贴板里的旧路径被晚读时也就不会拿到另一张表情）。
+std::filesystem::path ScaledPngPath(const std::vector<std::uint8_t> &png)
+{
+    std::uint64_t hash = 1469598103934665603ull;
+    for (const std::uint8_t byte : png)
+    {
+        hash ^= byte;
+        hash *= 1099511628211ull;
+    }
+    // 14（前缀）+ 16（摘要）+ 4（扩展名）+ 结尾，缓冲区要按实际长度开。
+    wchar_t name[64] = {};
+    swprintf_s(name, L"sticker-paste-%016llx.png", static_cast<unsigned long long>(hash));
+
+    wchar_t buffer[MAX_PATH + 1] = {};
+    const DWORD length = GetTempPathW(MAX_PATH, buffer);
+    std::error_code error;
+    const std::filesystem::path directory = std::filesystem::path(std::wstring(buffer, length)) / L"MetasequoiaIme";
+    std::filesystem::create_directories(directory, error);
+    return directory / name;
+}
+
+bool WriteBytesToFile(const std::filesystem::path &path, const std::vector<std::uint8_t> &bytes)
+{
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return false;
+    DWORD written = 0;
+    const bool ok =
+        WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) && written == bytes.size();
+    CloseHandle(file);
+    return ok;
 }
 
 // 延迟恢复只保存一份：连续粘贴同一张图时后一次覆盖前一次即可，头一次的备份同样有效。
@@ -301,7 +381,7 @@ bool RestoreClipboard(const ClipboardSnapshot &snapshot, DWORD expected_sequence
     return restored;
 }
 
-bool WriteStickerImage(const std::filesystem::path &image, DWORD &written_sequence)
+bool WriteStickerImage(const std::filesystem::path &image, DWORD &written_sequence, int max_pixels)
 {
     written_sequence = 0;
     std::error_code error;
@@ -311,11 +391,24 @@ bool WriteStickerImage(const std::filesystem::path &image, DWORD &written_sequen
     std::vector<std::uint8_t> bgra;
     UINT width = 0;
     UINT height = 0;
-    if (!DecodeToBgra(image, bgra, width, height))
+    bool scaled = false;
+    if (!DecodeToBgra(image, bgra, width, height, max_pixels, scaled))
         return false;
     std::vector<std::uint8_t> png;
-    if (!BuildPngBytes(image, bgra, width, height, png))
+    // 缩过的图必须重编码；CF_HDROP 跟着改成那份临时 PNG，三种格式才是同一张图。
+    std::filesystem::path dropped = image;
+    if (scaled)
+    {
+        if (!EncodePngBytes(bgra, width, height, png))
+            return false;
+        dropped = ScaledPngPath(png);
+        if (!WriteBytesToFile(dropped, png))
+            dropped.clear(); // 临时文件写不出去：PNG 和 DIB 仍是缩过的，至少能贴，只是认文件的应用拿不到
+    }
+    else if (!BuildPngBytes(image, bgra, width, height, png))
+    {
         return false;
+    }
 
     if (!OpenClipboardWithRetry(::global_hwnd))
         return false;
@@ -327,8 +420,11 @@ bool WriteStickerImage(const std::filesystem::path &image, DWORD &written_sequen
 
     // 顺序与设计稿一致：文件（GIF 保留动画）、PNG（浏览器/聊天软件认这个）、DIBV5（传统 GDI 应用）。
     bool ok = true;
-    const std::vector<std::uint8_t> dropFiles = BuildDropFiles(image);
-    ok = SetClipboardBytes(CF_HDROP, dropFiles.data(), dropFiles.size()) && ok;
+    if (!dropped.empty())
+    {
+        const std::vector<std::uint8_t> dropFiles = BuildDropFiles(dropped);
+        ok = SetClipboardBytes(CF_HDROP, dropFiles.data(), dropFiles.size()) && ok;
+    }
     const UINT pngFormat = RegisterClipboardFormatW(L"PNG");
     if (pngFormat != 0)
         ok = SetClipboardBytes(pngFormat, png.data(), png.size()) && ok;

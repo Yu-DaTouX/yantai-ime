@@ -81,6 +81,8 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
         // 出厂默认：全开，快捷键 Ctrl+Shift+KeyB。
         REQUIRE(GetConfiguredStickersEnabled());
         REQUIRE(GetConfiguredStickerRestoreClipboard());
+        // 铸币大头模式出厂关：默认贴出去的是缩到表情大小的图。
+        REQUIRE(!GetConfiguredStickerBigHeadMode());
         REQUIRE(GetConfiguredFloatingToolbarItems().stickers);
         REQUIRE(GetConfiguredStickerAutoTagEndpoint().empty());
         REQUIRE(GetConfiguredStickerAutoTagModel().empty());
@@ -93,11 +95,13 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
 
         REQUIRE(SetConfiguredStickersEnabled(false));
         REQUIRE(SetConfiguredStickerRestoreClipboard(false));
+        REQUIRE(SetConfiguredStickerBigHeadMode(true));
         REQUIRE(SetConfiguredFloatingToolbarItemEnabled("stickers", false));
         REQUIRE(SetConfiguredStickerAutoTagEndpoint("http://127.0.0.1:8080/v1"));
         REQUIRE(SetConfiguredStickerAutoTagModel("qwen3-vl"));
         REQUIRE(!GetConfiguredStickersEnabled());
         REQUIRE(!GetConfiguredStickerRestoreClipboard());
+        REQUIRE(GetConfiguredStickerBigHeadMode());
         REQUIRE(!GetConfiguredFloatingToolbarItems().stickers);
 
         // 未知按钮名照旧被拒，不会顺手写到 random 键上。
@@ -105,6 +109,7 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
 
         const std::string written = ReadText(root / L"metasequoiaime" / L"config.toml");
         REQUIRE(written.find("enabled = false") != std::string::npos);
+        REQUIRE(written.find("big_head_mode = true") != std::string::npos);
         REQUIRE(written.find("floating_toolbar_stickers = false") != std::string::npos);
         REQUIRE(written.find("auto_tag_endpoint = \"http://127.0.0.1:8080/v1\"") != std::string::npos);
         REQUIRE(written.find("auto_tag_model = \"qwen3-vl\"") != std::string::npos);
@@ -113,6 +118,7 @@ TEST_CASE(sticker_settings_round_trip_through_config_file)
         InitImeConfig();
         REQUIRE(!GetConfiguredStickersEnabled());
         REQUIRE(!GetConfiguredStickerRestoreClipboard());
+        REQUIRE(GetConfiguredStickerBigHeadMode());
         REQUIRE(!GetConfiguredFloatingToolbarItems().stickers);
         REQUIRE_EQ(GetConfiguredStickerAutoTagEndpoint(), std::string("http://127.0.0.1:8080/v1"));
         REQUIRE_EQ(GetConfiguredStickerAutoTagModel(), std::string("qwen3-vl"));
