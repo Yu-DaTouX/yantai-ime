@@ -62,8 +62,12 @@ class StickerPanelPresenter
     int HitTestPage(POINT screen_point) const;
     // 缩略图右键菜单（Direct2D）：贴点击处弹出，菜单项由宿主窗口过程转发给任务层。
     void ShowItemMenu(int index, POINT client_point);
+    // 任务线程调用：把这一页投递给面板窗口，真正建场景、摆窗口在窗口线程上做。
     void Show(const stickers::StickerPanelView &view);
     void Hide();
+    // 面板窗口过程在窗口线程上调这两个：接管队列里那一页，或收起面板。
+    void ApplyViewOnWindowThread(const stickers::StickerPanelView &view);
+    void HideOnWindowThread();
     void Present();
     bool HandleMessage(UINT message, WPARAM wParam, LPARAM lParam);
 

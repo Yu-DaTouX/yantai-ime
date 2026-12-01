@@ -463,13 +463,33 @@ void StickerPanelPresenter::PlaceAndShow()
     UpdateWindow(hwnd_);
 }
 
+// 任务线程只投递，不碰场景：场景与窗口都归窗口线程。之前在这里直接 RebuildScene + SetScene，
+// 窗口线程可能正在 Present 里遍历旧场景，旧场景一释放就崩（dump 落在 ArrangeInLayout）。
 void StickerPanelPresenter::Show(const stickers::StickerPanelView &view)
 {
     if (!bound_ || !hwnd_)
         return;
+    auto *payload = new stickers::StickerPanelView(view);
+    if (!PostMessageW(hwnd_, WM_SET_STICKER_PANEL_VIEW, 0, reinterpret_cast<LPARAM>(payload)))
+        delete payload;
+}
+
+void StickerPanelPresenter::Hide()
+{
+    if (!bound_ || !hwnd_)
+        return;
+    PostMessageW(hwnd_, WM_HIDE_STICKER_PANEL, 0, 0);
+}
+
+void StickerPanelPresenter::ApplyViewOnWindowThread(const stickers::StickerPanelView &view)
+{
+    if (!bound_ || !hwnd_ || !impl_->window)
+        return;
     // 换一页会重建场景，旧菜单和它撑大的窗口先收回去。
     CloseContextMenu(true);
     impl_->view = view;
+    // 换页后旧索引指向的是别的图，悬浮放大先收回去，等鼠标再动时重算。
+    impl_->hovered = -1;
     // 宽度同候选窗（最小 360 DIP）；高度由 RebuildScene 按分组栏和缩略图排法算，贴合内容。
     RECT candidate{};
     const FLOAT dpi = impl_->window->GetDpi();
@@ -484,10 +504,11 @@ void StickerPanelPresenter::Show(const stickers::StickerPanelView &view)
     PlaceAndShow();
 }
 
-void StickerPanelPresenter::Hide()
+void StickerPanelPresenter::HideOnWindowThread()
 {
     CloseContextMenu(false);
     visible_ = false;
+    impl_->hovered = -1;
     impl_->cells.clear();
     impl_->groupChips.clear();
     if (hwnd_)

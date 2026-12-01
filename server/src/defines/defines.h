@@ -45,6 +45,11 @@ inline const UINT WM_BLOCK_STICKER_ITEM = WM_USER + 129;
 inline const UINT WM_FAVORITE_STICKER_ITEM = WM_USER + 130;
 // 大写锁定提示：wParam 是切换后的状态（1 开启 / 0 关闭）。
 inline const UINT WM_SHOW_CAPS_LOCK_TOAST = WM_USER + 131;
+// 表情面板：任务线程算好一页就投递到这里，场景只能在窗口线程上替换——之前直接在任务线程
+// 换场景，窗口线程正画到一半，旧场景被销毁就崩在 ArrangeInLayout。
+// lParam 是 new 出来的 stickers::StickerPanelView*，由面板窗口过程接管并释放。
+inline const UINT WM_SET_STICKER_PANEL_VIEW = WM_USER + 132;
+inline const UINT WM_HIDE_STICKER_PANEL = WM_USER + 133;
 
 // wParam of WM_PAGE_CANDIDATE / WM_PAGE_CANDIDATE_ARROW; lParam carries how many pages to move.
 inline constexpr WPARAM CANDIDATE_PAGE_PREVIOUS = 0;

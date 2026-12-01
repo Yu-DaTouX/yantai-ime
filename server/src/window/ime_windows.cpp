@@ -549,6 +549,9 @@ void DiscardPendingCaretStateRequests(HWND hwnd)
         delete reinterpret_cast<CaretStateIndicator::ShowRequest *>(pending.lParam);
     while (PeekMessageW(&pending, hwnd, WM_MOVE_CARET_STATE, WM_MOVE_CARET_STATE, PM_REMOVE))
         delete reinterpret_cast<POINT *>(pending.lParam);
+    // 面板那一页也可能还排在队列里：窗口要没了，把堆上的 view 一并释放。
+    while (PeekMessageW(&pending, hwnd, WM_SET_STICKER_PANEL_VIEW, WM_SET_STICKER_PANEL_VIEW, PM_REMOVE))
+        delete reinterpret_cast<stickers::StickerPanelView *>(pending.lParam);
 }
 } // namespace
 
@@ -604,6 +607,16 @@ LRESULT CALLBACK WndProcStickerWindow(HWND hwnd, UINT message, WPARAM wParam, LP
             StickerPanelPresenter::Instance().ShowItemMenu(index, point);
         return 0;
     }
+    case WM_SET_STICKER_PANEL_VIEW: {
+        // 任务线程算好的一页：场景只能在窗口线程上建，投递过来的 view 由这里接管。
+        std::unique_ptr<stickers::StickerPanelView> view(reinterpret_cast<stickers::StickerPanelView *>(lParam));
+        if (view)
+            StickerPanelPresenter::Instance().ApplyViewOnWindowThread(*view);
+        return 0;
+    }
+    case WM_HIDE_STICKER_PANEL:
+        StickerPanelPresenter::Instance().HideOnWindowThread();
+        return 0;
     case WM_BLOCK_STICKER_ITEM:
         FanyNamedPipe::EnqueueStickerPanelUiAction(FanyNamedPipe::StickerPanelUiAction::Block,
                                                    static_cast<int>(wParam) - 1);
