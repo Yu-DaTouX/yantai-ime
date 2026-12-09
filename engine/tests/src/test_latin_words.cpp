@@ -301,7 +301,7 @@ void test_quanpin_candidates(const metasequoia::RuntimePaths &paths)
                 "Selecting a latin word must consume the whole input.");
     }
     {
-        // u 开头切不成拼音，照样按字母串认；U 模式要按 Shift+U 才进。
+        // u 开头切不成拼音，照样按字母串认。Server 把小写 u 当 U 模式唤醒时，会把这里的整串字母词并到拆字候选前面。
         metasequoia::InputSession session(SchemeType::Quanpin, 0u, true, true, paths);
         type(session, "upan");
         require(first_is(session, "U盘"), "A latin word starting with u must be offered on its own.");

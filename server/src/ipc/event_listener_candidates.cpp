@@ -724,6 +724,22 @@ void PrepareCandidateList(uint64_t client_id, uint64_t activation_epoch)
     {
         // 串里混进了 a-z 以外的字符（撇号、大写字母等）时查不到任何字，候选为空。
         items = g_inputSession->query_radical(current_input.substr(1));
+        // 小写 u 唤醒时，整串也可能是 u 开头的字母词（upan → U盘）：引擎对整串照常算了候选，把吃掉
+        // 整串的字母词排在拆字结果前面。Shift+U 是显式唤醒，只出拆字。
+        if (current_input.front() == 'u')
+        {
+            std::vector<WordItem> latin;
+            for (const auto &item : g_inputSession->get_candidates())
+            {
+                if (!item.latin_word)
+                    continue;
+                std::string code = item.pinyin;
+                code.erase(std::remove(code.begin(), code.end(), '\''), code.end());
+                if (code == current_input)
+                    latin.push_back(item);
+            }
+            items.insert(items.begin(), latin.begin(), latin.end());
+        }
     }
     else if (IsQuickPhraseInput(current_input))
     {

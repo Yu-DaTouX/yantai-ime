@@ -145,9 +145,15 @@ TEST_CASE(candidate_text_policy_radical_candidate_list_needs_every_condition)
     REQUIRE(!FanyImeIpc::IsRadicalCandidateList(kRadicalModeTriggered, "Kkou"));
 }
 
-TEST_CASE(candidate_text_policy_radical_candidate_list_rejects_lowercase_and_empty_input)
+TEST_CASE(candidate_text_policy_radical_candidate_list_accepts_lowercase_u_trigger)
 {
-    REQUIRE(!FanyImeIpc::IsRadicalCandidateList(kRadicalModeTriggered, "ukou"));
+    // 空输入时的小写 u 也唤醒 U 模式（uririri → 晶），但仍要有唤醒标记。
+    REQUIRE(FanyImeIpc::IsRadicalCandidateList(kRadicalModeTriggered, "uririri"));
+    REQUIRE(!FanyImeIpc::IsRadicalCandidateList(!kRadicalModeTriggered, "uririri"));
+}
+
+TEST_CASE(candidate_text_policy_radical_candidate_list_rejects_empty_input)
+{
     REQUIRE(!FanyImeIpc::IsRadicalCandidateList(kRadicalModeTriggered, ""));
 }
 

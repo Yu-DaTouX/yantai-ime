@@ -1011,8 +1011,11 @@ void HandleImeKey(uint64_t client_id, uint64_t activation_epoch, uint64_t reques
     if (chinese_scheme && !g_english_input_mode && GetConfiguredQuickPhraseEnabled() && input_before_key.empty() &&
         Global::Keycode == 'K' && Global::Wch == L'K' && shift_only)
         g_quick_phrase_triggered = true;
+    // U 模式除了 Shift+U，也认空输入时不带修饰键的小写 u（搜狗等的习惯）：全拼没有以 u 开头的音节，
+    // 不会和普通拼音抢键。
+    const bool no_modifiers = (Global::ModifiersDown & 0b00000111u) == 0;
     if (chinese_scheme && !g_english_input_mode && GetConfiguredRadicalModeEnabled() && input_before_key.empty() &&
-        Global::Keycode == 'U' && Global::Wch == L'U' && shift_only)
+        Global::Keycode == 'U' && ((Global::Wch == L'U' && shift_only) || (Global::Wch == L'u' && no_modifiers)))
         g_radical_mode_triggered = true;
     if (date_time_scheme && !g_english_input_mode && GetConfiguredDateTimeModeEnabled() && input_before_key.empty() &&
         Global::Keycode == 'T' && Global::Wch == L'T' && shift_only)

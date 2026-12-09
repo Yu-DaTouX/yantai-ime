@@ -174,7 +174,7 @@ VisualPtr BuildToolsPage(PageContext &context)
         column->Add(MakeTitleBlock(L"快捷输入模式", L"中文模式下按 Shift+字母进入，V 直接输入"));
         const std::pair<const wchar_t *, const wchar_t *> modes[] = {
             {L"日期与时间(T)", L"rq / sj / xq 输入日期、时间、星期"},
-            {L"部件拆字(U)", L"输入各部件拼音，如 ririri → 晶"},
+            {L"部件拆字(U)", L"先按 u 再输入各部件拼音，如 uririri → 晶"},
             {L"Emoji(E)", L"输入关键词，如 xiaolian"},
             {L"颜文字(M)", L"输入关键词，如 haixiu"},
             {L"符号(S)", L"输入分组码或符号名，如 szq"},

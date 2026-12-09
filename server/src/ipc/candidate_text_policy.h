@@ -91,12 +91,12 @@ inline std::wstring HighlightedCandidateText(const std::vector<std::wstring> &pa
 }
 
 /**
- * 输入串是不是 U 模式（部件拆字）组合：Shift+U 的唤醒标记仍在，且输入串以大写 U 开头。
- * 只看这两样，U 之后混进撇号、大写字母的串也算，只是查不出候选。
+ * 输入串是不是 U 模式（部件拆字）组合：唤醒标记仍在，且输入串以 U（Shift+U 唤醒）或 u（空输入时的
+ * 小写 u 唤醒）开头。只看这两样，U 之后混进撇号、大写字母的串也算，只是查不出候选。
  */
 inline bool IsRadicalComposition(bool radical_mode_triggered, std::string_view raw)
 {
-    return radical_mode_triggered && !raw.empty() && raw.front() == 'U';
+    return radical_mode_triggered && !raw.empty() && (raw.front() == 'U' || raw.front() == 'u');
 }
 
 /**
