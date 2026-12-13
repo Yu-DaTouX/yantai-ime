@@ -299,6 +299,12 @@ bool GetConfiguredVModeEnabled();
 bool SetConfiguredVModeEnabled(bool enabled);
 // VModeChanged 的载荷："0" 关着，"2" 全拼（V、v 都认）。
 std::wstring FormatVModeWorkerPayload();
+namespace speech
+{
+struct Options;
+}
+const speech::Options &GetConfiguredSpeech();
+bool SetConfiguredSpeech(const std::string &key, const std::string &value);
 bool GetConfiguredClipboardHistoryEnabled();
 bool SetConfiguredClipboardHistoryEnabled(bool enabled);
 bool GetConfiguredLanguageBarEnabled();

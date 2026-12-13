@@ -349,6 +349,15 @@ skin_name = "default"
 # Utility
 # 实用功能
 #
+[speech]
+model = "sensevoice-small" # sensevoice-small / qwen3-asr-0.6b，缺失时改用另一款
+sensitivity = "normal" # quiet 轻声 / normal 标准 / strict 嘈杂环境
+pause_ms = 1600 # 停说后结束：0 手动，1000 / 1600 / 2400 / 3500 毫秒
+preview = true # 边说边预览
+enter_commit = true # 回车结束并输入
+auto_commit = false # 停说后跳过确认，直接输入
+trim_period = false # 去掉末尾的句号
+
 [utility]
 clipboard_history = false # 剪贴板历史，仅记录文本；关闭后立即清空。默认关闭：它记录用户复制的内容，属于需要用户主动开启的功能
 quick_phrase = true # Shift+K 进入快捷短语模式

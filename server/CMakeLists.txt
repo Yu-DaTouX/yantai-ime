@@ -397,6 +397,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE unofficial::sqlite3::sqlite3 fmt::
 target_link_libraries(${PROJECT_NAME} PRIVATE cpp-pinyin::cpp-pinyin)
 target_link_libraries(${PROJECT_NAME} PRIVATE OpenCC::OpenCC)
 add_dependencies(${PROJECT_NAME} Dictionaries)
+add_subdirectory(src/speech)
+add_dependencies(${PROJECT_NAME} MetasequoiaImeSpeech)
 target_link_libraries(${PROJECT_NAME} PRIVATE winhttp)
 target_link_libraries(${PROJECT_NAME} PRIVATE CURL::libcurl)
 target_link_libraries(${PROJECT_NAME} PRIVATE ZLIB::ZLIB)
@@ -500,6 +502,7 @@ add_executable(${SETTINGS_EXECUTABLE_NAME} WIN32
     "./src/settings/native/native_page_skin_common.h"
     "./src/settings/native/native_page_skin_widgets.cpp"
     "./src/settings/native/native_page_tools.cpp"
+    "./src/settings/native/native_page_speech.cpp"
     "./src/settings/native/native_page_floating_toolbar.cpp"
     "./src/settings/native/native_page_stickers.cpp"
     "./src/settings/native/native_page_stickers.h"
@@ -603,6 +606,7 @@ if(MSVC)
 endif()
 # The server launches the settings executable from the same output directory.
 # Building the server target alone must therefore also produce Settings.
+target_link_libraries(${SETTINGS_EXECUTABLE_NAME} PRIVATE speech_engine)
 add_dependencies(${PROJECT_NAME} ${SETTINGS_EXECUTABLE_NAME})
 add_custom_command(TARGET ${SETTINGS_EXECUTABLE_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -642,6 +646,7 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 # 自定义 EXE 的统一 VERSIONINFO。上面每个 add_executable 分散在不同段落，调用集中在这里挂载，
 # 不用为了加版本资源逐个改动那些段落。
 msime_add_version_resource(${MY_EXECUTABLE_NAME} "Metasequoia IME background service" "${MY_EXECUTABLE_NAME}.exe")
+msime_add_version_resource(MetasequoiaImeSpeech "Local speech input" "MetasequoiaImeSpeech.exe")
 msime_add_version_resource(${WATCHDOG_EXECUTABLE_NAME} "Metasequoia IME watchdog" "${WATCHDOG_EXECUTABLE_NAME}.exe")
 msime_add_version_resource(${DICTIONARY_REPLAY_EXECUTABLE_NAME} "Metasequoia IME user dictionary replay tool" "${DICTIONARY_REPLAY_EXECUTABLE_NAME}.exe")
 msime_add_version_resource(${DICTIONARY_BUILD_EXECUTABLE_NAME} "Metasequoia IME dictionary build tool" "${DICTIONARY_BUILD_EXECUTABLE_NAME}.exe")

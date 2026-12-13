@@ -125,6 +125,7 @@ VisualPtr BuildInputPage(PageContext &context);
 VisualPtr BuildShortcutPage(PageContext &context);
 VisualPtr BuildDictionaryPage(PageContext &context);
 VisualPtr BuildSkinPage(PageContext &context);
+VisualPtr BuildSpeechPage(PageContext &context);
 VisualPtr BuildToolsPage(PageContext &context);
 VisualPtr BuildFloatingToolbarPage(PageContext &context);
 VisualPtr BuildStickersPage(PageContext &context);

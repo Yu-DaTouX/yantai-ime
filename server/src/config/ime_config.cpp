@@ -3,10 +3,12 @@
 #include "window/candidate_view_model.h"
 #include "ime_config.h"
 #include "config/ime_config_internal.h"
+#include "speech/options.h"
 #include <Windows.h>
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <charconv>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -147,6 +149,7 @@ bool g_kaomoji_mode_enabled = false;
 bool g_symbol_mode_enabled = true;
 bool g_y_mode_enabled = true;
 bool g_v_mode_enabled = true;
+speech::Options g_speech;
 bool g_clipboard_history_enabled = false;
 bool g_language_bar_enabled = true;
 bool g_language_bar_show_ime_mode = true;
@@ -312,6 +315,7 @@ bool LoadImeConfig()
             return false;
         const std::string text((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
         auto tbl = toml::parse(text);
+        g_speech = speech::Options::Read(tbl);
         RevealStoredCredentials(tbl);
 
         const int page_size = tbl["appearance"]["page_size"].value_or(6);
@@ -762,6 +766,56 @@ bool ReloadImeConfigIfChanged()
         return false;
     }
     return LoadImeConfig();
+}
+
+const speech::Options &GetConfiguredSpeech()
+{
+    return g_speech;
+}
+
+bool SetConfiguredSpeech(const std::string &key, const std::string &value)
+{
+    auto options = g_speech;
+    std::string literal = value;
+    if (key == "model" && speech::Options::ValidModel(value))
+    {
+        options.model = value;
+        literal = "\"" + value + "\"";
+    }
+    else if (key == "sensitivity" && speech::Options::ValidSensitivity(value))
+    {
+        options.sensitivity = value;
+        literal = "\"" + value + "\"";
+    }
+    else if (key == "pause_ms")
+    {
+        auto ms = 0;
+        const auto parsed = std::from_chars(value.data(), value.data() + value.size(), ms);
+        if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() || !speech::Options::ValidPause(ms))
+            return false;
+        literal = std::to_string(ms);
+        options.pauseMs = ms;
+    }
+    else
+    {
+        if (value != "true" && value != "false")
+            return false;
+        bool on = value == "true";
+        if (key == "preview")
+            options.preview = on;
+        else if (key == "enter_commit")
+            options.enterCommit = on;
+        else if (key == "auto_commit")
+            options.autoCommit = on;
+        else if (key == "trim_period")
+            options.trimPeriod = on;
+        else
+            return false;
+    }
+    if (!WriteConfiguredValue("speech", key, literal))
+        return false;
+    g_speech = std::move(options);
+    return true;
 }
 
 const std::filesystem::path &GetImeConfigPath()

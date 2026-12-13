@@ -7,6 +7,7 @@
 #include "settings/settings_launcher.h"
 #include "utils/window_utils.h"
 #include "window/small_windows.h"
+#include "window/speech_launcher.h"
 #include "window/ime_windows.h"
 #include "window/tray_menu_placement.h"
 
@@ -257,6 +258,9 @@ void TrayMenuPresenter::RebuildScene()
         };
     };
 
+    constexpr char mic[] =
+        R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>)";
+    addItem(L"语音输入", mic, false)->SetOnClick(launch(ToggleSpeechInput));
     addItem(L"设置", kSvgSettings, false)->SetOnClick(launch(OpenSettingsApplication));
     addItem(L"关于", kSvgAbout, false)->SetOnClick(launch(OpenSettingsAboutApplication));
 

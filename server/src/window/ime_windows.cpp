@@ -8,6 +8,7 @@
 #include "window/floating_toolbar_placement.h"
 #include "window/floating_toolbar_presenter.h"
 #include "window/tray_menu_presenter.h"
+#include "window/speech_launcher.h"
 #include "defines/defines.h"
 #include "defines/globals.h"
 #include <algorithm>
@@ -476,12 +477,22 @@ int CreateCandidateWindow(HINSTANCE hInstance)
         SetTimer(::global_hwnd_ftb, TIMER_ID_FTB_FOREGROUND_POLL, kFloatingToolbarForegroundPollMs, nullptr);
     }
 
+    constexpr int speechKey = 0x5941;
+    const bool speechBound = RegisterHotKey(nullptr, speechKey, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'V') != FALSE;
     MSG msg;
-    while (GetMessage(&msg, NULL, 0, 0))
+    while (GetMessage(&msg, NULL, 0, 0) > 0)
     {
+        if (speechBound && msg.message == WM_HOTKEY && msg.wParam == speechKey)
+        {
+            ToggleSpeechInput();
+            continue;
+        }
         TranslateMessage(&msg);
         DispatchMessage(&msg);
     }
+
+    if (speechBound)
+        UnregisterHotKey(nullptr, speechKey);
 
     /* 卸载钩子 */
     UnhookWindowsHookEx(g_hHook);

@@ -285,6 +285,7 @@ endforeach()
 add_executable(MetasequoiaImeSettingsUiTests ${SETTINGS_UI_TEST_SOURCES})
 target_include_directories(MetasequoiaImeSettingsUiTests PRIVATE "${CMAKE_BINARY_DIR}/vcpkg_installed/x64-windows/include")
 target_link_libraries(MetasequoiaImeSettingsUiTests PRIVATE
+    speech_engine
     msimeui
     MetasequoiaIme::Engine
     fmt::fmt

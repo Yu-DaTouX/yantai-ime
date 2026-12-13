@@ -1,5 +1,6 @@
 #include "engine/contracts/webview/validator.h"
 #include "config/ime_config.h"
+#include "speech/options.h"
 #include "engine/core/data_path.h"
 #include "global/globals.h"
 #include "resource/resource.h"
@@ -258,6 +259,7 @@ std::wstring BuildConfigMessage(bool refresh_skin_catalog)
 {
 
     const NetworkProxyConfig network_proxy = GetConfiguredNetworkProxy();
+    const auto &dictation = GetConfiguredSpeech();
     const FrequencyAdjustmentConfig &frequency = GetConfiguredFrequencyAdjustment();
     const FloatingToolbarItemsConfig &toolbar = GetConfiguredFloatingToolbarItems();
     const std::filesystem::path skins_root = std::filesystem::path(CommonUtils::get_ime_data_path_w()) / L"skins";
@@ -432,6 +434,7 @@ std::wstring BuildConfigMessage(bool refresh_skin_catalog)
            {{"mode", frequency.mode},
             {"trigger_count", frequency.trigger_count},
             {"linear_step", frequency.linear_step}}},
+          {"speech",{{"model",dictation.model},{"sensitivity",dictation.sensitivity},{"pause_ms",dictation.pauseMs},{"preview",dictation.preview},{"enter_commit",dictation.enterCommit},{"auto_commit",dictation.autoCommit},{"trim_period",dictation.trimPeriod}}},
           {"utility",
            {{"radical_mode", GetConfiguredRadicalModeEnabled()},
             {"quick_phrase", GetConfiguredQuickPhraseEnabled()},
@@ -779,6 +782,13 @@ bool ApplyConfigUpdate(const json::object &data)
         return SetConfiguredYModeEnabled(json::value_to<bool>(data.at("value")));
     if (path == "utility.v_mode")
         return SetConfiguredVModeEnabled(json::value_to<bool>(data.at("value")));
+    if (path == "speech.model" || path == "speech.sensitivity")
+        return SetConfiguredSpeech(path.substr(7), json::value_to<std::string>(data.at("value")));
+    if (path == "speech.pause_ms")
+        return SetConfiguredSpeech("pause_ms", std::to_string(json::value_to<int>(data.at("value"))));
+    if (path == "speech.preview" || path == "speech.enter_commit" || path == "speech.auto_commit" ||
+        path == "speech.trim_period")
+        return SetConfiguredSpeech(path.substr(7), json::value_to<bool>(data.at("value")) ? "true" : "false");
     if (path == "utility.clipboard_history")
         return SetConfiguredClipboardHistoryEnabled(json::value_to<bool>(data.at("value")));
     if (path == "language_bar.enabled")

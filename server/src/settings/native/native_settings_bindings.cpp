@@ -227,6 +227,7 @@ const std::vector<PageInfo> &Pages()
         {"input", L"输入", L"sidebar/input.svg", &BuildInputPage},
         {"appearance", L"外观", L"sidebar/appearance.svg", &BuildAppearancePage},
         {"shortcut", L"快捷键", L"sidebar/shortcut.svg", &BuildShortcutPage},
+        {"speech", L"语音输入", L"sidebar/speech.svg", &BuildSpeechPage},
         {"dict", L"词库", L"sidebar/dictionary.svg", &BuildDictionaryPage},
         {"skin", L"皮肤", L"sidebar/skin.svg", &BuildSkinPage},
         {"tools-settings", L"实用功能", L"sidebar/utilities.svg", &BuildToolsPage},
